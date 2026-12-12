@@ -34,13 +34,13 @@ button{cursor:pointer;background:none;border:0}
 <style>
 #stage{position:fixed;inset:0;background:radial-gradient(120% 90% at 50% 40%,#1d5463 0%,#123845 55%,#0b2630 100%)}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#fade{pointer-events:none;transition:opacity .55s ease}
+#lab{pointer-events:none}
 #over{cursor:grab}#over.drag{cursor:grabbing}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:var(--ink);z-index:50;transition:opacity .5s}
 #load div{text-align:center}#load b{display:block;font:600 30px/1.1 Cinzel,serif;color:var(--gold);letter-spacing:.06em}
 #load span{color:var(--mut);font-size:14px}
 </style>
-<div id="stage"><canvas id="base"></canvas><canvas id="fade"></canvas><canvas id="over"></canvas></div>
+<div id="stage"><canvas id="base"></canvas><canvas id="lab"></canvas><canvas id="over"></canvas></div>
 <div id="load"><div><b>Chronos Atlas</b><span id="loadMsg">Unrolling six thousand years of maps…</span></div></div>
 
 <style>
@@ -225,7 +225,7 @@ const hex2=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.sl
 const POL=HEX.polities.map(([n,k])=>{let c=null;for(const[re,col]of FAM)if(re.test(n)){c=col;break}
   const h=hash(n);let rgb=hex2(c||PAL[h%PAL.length]);if(c){const d=((h>>8)%21)-10;rgb=rgb.map(v=>Math.max(0,Math.min(255,v+d)))}
   if(k){const g=(rgb[0]+rgb[1]+rgb[2])/3;rgb=rgb.map(v=>Math.round(v*.45+g*.55))}
-  return{n,k,rgb,fill:`rgba(${rgb},${k?.2:.56})`,line:`rgb(${rgb.map(v=>Math.round(v*.82))})`,css:`rgb(${rgb})`}});
+  return{n,k,rgb,fill:`rgba(${rgb},${k?.2:.56})`,line:`rgb(${rgb.map(v=>Math.round(v*.82))})`,css:`rgb(${rgb})`,dark:`rgb(${rgb.map(v=>Math.round(v*.45))})`}});
 
 // ================= decode data
 async function gunzip(b64){const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const ds=new DecompressionStream('gzip');return new Response(new Blob([bin]).stream().pipeThrough(ds)).arrayBuffer()}
@@ -253,8 +253,10 @@ async function init(){
   for(let i=0;i<L;i++){const g=landGrid[i],r=(g/COLS)|0,c=g%COLS;HXc[i]=cxOf(c,r);HYc[i]=cyOf(r);LAT[i]=invY(HYc[i]);LON[i]=HXc[i]/D2R;
     for(let d=0;d<6;d++){const n=nbGrid(c,r,d);NB[i*6+d]=n<0?-2:landPos[n];if(n>=0&&landPos[n]<0)coast.add(n)}
     {const h=hash('t'+g);TER[i]=terrain(LAT[i]+((h&15)-7.5)*.45,LON[i]+(((h>>4)&15)-7.5)*.55)*2+((h>>8)&1)}}
-  coastOcean=[...coast].map(g=>[cxOf(g%COLS,(g/COLS)|0),cyOf((g/COLS)|0)]);
+  coastOcean=new Float64Array([...coast].flatMap(g=>[cxOf(g%COLS,(g/COLS)|0),cyOf((g/COLS)|0)]));
   OWN=SN.map((s,k)=>own.subarray(k*L,(k+1)*L));
+  DM={W,R,RH,YTOP,COLS,ROWS,L,HXc,HYc,NB,TER,landPos,coast:coastOcean,fill:POL.map(p=>p.fill),line:POL.map(p=>p.line),kc:Uint8Array.from(POL,p=>p.k),terc:TERC.flat(),ownAll:own};
+  for(const ct of CT){const g=nearestGrid(ct.x,projY(Math.max(-56,Math.min(82,ct.lat))));ct.lp=g>=0?landPos[g]:-1}
   computeStats();
 }
 // per-snapshot stats: counts and label anchors
@@ -274,12 +276,12 @@ let year=1279,snapI=0,playing=false,speed=1,selPid=0,selEv=null,tab='chron';
 const show={war:1,pol:1,sci:1,exp:1,cul:1,dis:1,city:1,lab:1,cult:1,grid:1};
 let seenEv=new Set(store.get('seen',[])),erasSeen=new Set(store.get('eras',[]));
 const view={x:0,y:0,k:1};let fitK=1;
-const base=$('base'),over=$('over'),fadeC=$('fade'),bctx=base.getContext('2d'),octx=over.getContext('2d');
-let Wd=0,Hd=0,DPR=1;const cache=document.createElement('canvas'),cctx=cache.getContext('2d');let cacheView=null,cacheSnap=-1;
+const base=$('base'),lab=$('lab'),over=$('over'),bctx=base.getContext('2d',{alpha:false}),lctx=lab.getContext('2d'),octx=over.getContext('2d');
+let Wd=0,Hd=0,DPR=1;
 
 function snapIdx(y){let k=0;for(let i=0;i<SN.length;i++)if(SN[i].y<=y)k=i;return k}
-function resize(){DPR=Math.min(2,window.devicePixelRatio||1);Wd=innerWidth;Hd=innerHeight;for(const c of [base,over,fadeC,cache]){c.width=Wd*DPR;c.height=Hd*DPR}
-  fitK=Math.min(Wd/(2*Math.PI),Hd/(YTOP-YBOT));clampView();renderBase()}
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);Wd=innerWidth;Hd=innerHeight;for(const c of [base,lab,over]){c.width=Wd*DPR;c.height=Hd*DPR}
+  fitK=Math.min(Wd/(2*Math.PI),Hd/(YTOP-YBOT));clampView();if(crisp&&crisp.bmp.close)crisp.bmp.close();crisp=null;needBase=needLab=1;fxYear=null;scheduleCrisp()}
 function clampView(){view.k=Math.max(fitK*.9,Math.min(fitK*60,view.k));const hh=Hd/2/view.k,top=YTOP+.05,bot=YBOT-.05;
   if(top-bot<2*hh)view.y=(top+bot)/2;else view.y=Math.max(bot+hh,Math.min(top-hh,view.y));
   while(view.x>Math.PI)view.x-=2*Math.PI;while(view.x<-Math.PI)view.x+=2*Math.PI}
@@ -287,65 +289,126 @@ const sx=(x,o)=>(x+o-view.x)*view.k+Wd/2,sy=y=>(view.y-y)*view.k+Hd/2;
 const offsets=()=>{const hw=Wd/2/view.k,out=[];for(const o of[-2*Math.PI,0,2*Math.PI]){const a=-Math.PI+o,b=Math.PI+o;if(b>=view.x-hw-W&&a<=view.x+hw+W)out.push(o)}return out};
 const HU=[0,1,2,3,4,5].map(j=>[Math.cos((30+60*j)*D2R),-Math.sin((30+60*j)*D2R)]);
 
-// ================= base render
-let oceanPat=null,oceanPatC=null;
-function makeOcean(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
-  for(let i=0;i<900;i++){x.strokeStyle=`rgba(${Math.random()<.5?'170,220,230':'5,20,28'},${.025+Math.random()*.04})`;x.lineWidth=1;const X=Math.random()*256,Y=Math.random()*256,l=6+Math.random()*16;x.beginPath();x.moveTo(X,Y);x.quadraticCurveTo(X+l/2,Y-2,X+l,Y);x.stroke()}
-  oceanPat=bctx.createPattern(c,'repeat');oceanPatC=cctx.createPattern(c,'repeat')}
-function renderBase(){if(!OWN)return;const t0=performance.now();const c=cctx;c.setTransform(DPR,0,0,DPR,0,0);c.clearRect(0,0,Wd,Hd);
-  c.fillStyle='#174452';c.fillRect(0,0,Wd,Hd);c.fillStyle=oceanPatC;c.fillRect(0,0,Wd,Hd);
-  const k=view.k,rr=R*k,o=OWN[snapI],offs=offsets(),hw=Wd/2+rr*2,hh=Hd/2+rr*2,ex=rr+.6;
-  const big=rr>5;
-  // shallows
-  const sh=new Path2D();for(const off of offs)for(const[x,y]of coastOcean){const X=sx(x,off),Y=sy(y);if(Math.abs(X-Wd/2)>hw||Math.abs(Y-Hd/2)>hh)continue;hexPath(sh,X,Y,ex)}
+// ================= rendering pipeline
+// Hexes are painted by PAINT into bitmaps, off the main thread in a Web Worker when the browser allows it.
+// 1) one whole-world texture per border map (cached, prefetched during playback) is drawn every frame with a cheap transform;
+// 2) once zoomed past the texture's resolution, a sharp bitmap of just the visible area is painted after the view settles.
+// Labels/cities live on their own canvas (redrawn only when the view or year changes); event markers on the top canvas.
+const PAINT=function paint(c,D,o){
+  const{W,R,RH,YTOP,COLS,ROWS,L,HXc,HYc,NB,TER,landPos,coast,fill,line,kc,terc}=D,{own,vx,vy,k,w,h,offs,cult,grid}=o;
+  const HU=[0,1,2,3,4,5].map(j=>[Math.cos((30+60*j)*Math.PI/180),-Math.sin((30+60*j)*Math.PI/180)]);
+  const sx=(x,off)=>(x+off-vx)*k+w/2,sy=y=>(vy-y)*k+h/2,cxOf=(cc,r)=>-Math.PI+W*(cc+.5+((r&1)?.5:0)),cyOf=r=>YTOP-r*RH;
+  const hp=(P,X,Y,r)=>{P.moveTo(X+HU[0][0]*r,Y+HU[0][1]*r);for(let j=1;j<6;j++)P.lineTo(X+HU[j][0]*r,Y+HU[j][1]*r);P.closePath()};
+  c.fillStyle='#174452';c.fillRect(0,0,w,h);
+  const tc=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(256,256):Object.assign(document.createElement('canvas'),{width:256,height:256});
+  const tx=tc.getContext('2d');let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  for(let i=0;i<900;i++){tx.strokeStyle=`rgba(${rnd()<.5?'170,220,230':'5,20,28'},${.025+rnd()*.04})`;const X=rnd()*256,Y=rnd()*256,l=6+rnd()*16;tx.beginPath();tx.moveTo(X,Y);tx.quadraticCurveTo(X+l/2,Y-2,X+l,Y);tx.stroke()}
+  c.fillStyle=c.createPattern(tc,'repeat');c.fillRect(0,0,w,h);
+  const rr=R*k,ex=rr+.6,hw=w/2+rr*2,hh=h/2+rr*2;
+  const sh=new Path2D();for(const off of offs)for(let i=0;i<coast.length;i+=2){const X=sx(coast[i],off),Y=sy(coast[i+1]);if(Math.abs(X-w/2)>hw||Math.abs(Y-h/2)>hh)continue;hp(sh,X,Y,ex)}
   c.fillStyle='rgba(120,190,195,.22)';c.fill(sh);
-  if(show.grid&&rr>9){const og=new Path2D();const r0=Math.max(0,Math.floor((YTOP-(view.y+Hd/2/k))/RH)-1),r1=Math.min(ROWS-1,Math.ceil((YTOP-(view.y-Hd/2/k))/RH)+1);
-    for(let r=r0;r<=r1;r++)for(const off of offs)for(let cc=0;cc<COLS;cc++){const X=sx(cxOf(cc,r),off);if(X<-rr||X>Wd+rr)continue;if(landPos[r*COLS+cc]>=0)continue;hexPath(og,X,sy(cyOf(r)),rr*.94)}
+  if(grid&&rr>9){const og=new Path2D();const r0=Math.max(0,Math.floor((YTOP-(vy+h/2/k))/RH)-1),r1=Math.min(ROWS-1,Math.ceil((YTOP-(vy-h/2/k))/RH)+1);
+    for(let r=r0;r<=r1;r++)for(const off of offs)for(let cc=0;cc<COLS;cc++){const X=sx(cxOf(cc,r),off);if(X<-rr||X>w+rr)continue;if(landPos[r*COLS+cc]>=0)continue;hp(og,X,sy(cyOf(r)),rr*.94)}
     c.strokeStyle='rgba(160,215,225,.07)';c.lineWidth=1;c.stroke(og)}
-  // land terrain + political fill
-  const terr=TERC.flat().map(()=>new Path2D()),pol=new Map(),vis=[];
-  for(const off of offs)for(let i=0;i<L;i++){const X=sx(HXc[i],off);if(X<-rr||X>Wd+rr)continue;const Y=sy(HYc[i]);if(Y<-rr||Y>Hd+rr)continue;
-    hexPath(terr[TER[i]],X,Y,ex);const p=o[i];if(p&&(show.cult||!POL[p].k)){let P=pol.get(p);if(!P){P=new Path2D();pol.set(p,P)}hexPath(P,X,Y,ex)}vis.push(i,X,Y)}
-  const flat=TERC.flat();terr.forEach((p,j)=>{c.fillStyle=flat[j];c.fill(p)});
-  for(const[p,P]of pol){c.fillStyle=POL[p].fill;c.fill(P)}
-  // grid on land
-  if(show.grid&&rr>6){const gp=new Path2D();for(let v=0;v<vis.length;v+=3)hexPath(gp,vis[v+1],vis[v+2],rr);c.strokeStyle='rgba(60,45,25,.1)';c.lineWidth=1;c.stroke(gp)}
-  // borders
+  const terr=terc.map(()=>new Path2D()),pol=new Map(),vis=[];
+  for(const off of offs)for(let i=0;i<L;i++){const X=sx(HXc[i],off);if(X<-rr||X>w+rr)continue;const Y=sy(HYc[i]);if(Y<-rr||Y>h+rr)continue;
+    hp(terr[TER[i]],X,Y,ex);const p=own[i];if(p&&(cult||!kc[p])){let P=pol.get(p);if(!P){P=new Path2D();pol.set(p,P)}hp(P,X,Y,ex)}vis.push(i,X,Y)}
+  terr.forEach((p,j)=>{c.fillStyle=terc[j];c.fill(p)});
+  for(const[p,P]of pol){c.fillStyle=fill[p];c.fill(P)}
+  if(grid&&rr>6){const gp=new Path2D();for(let v=0;v<vis.length;v+=3)hp(gp,vis[v+1],vis[v+2],rr);c.strokeStyle='rgba(60,45,25,.1)';c.lineWidth=1;c.stroke(gp)}
   const bw=Math.max(1.3,Math.min(7,rr*.32)),ap=rr*.866,s=Math.max(.5,1-(bw/2)/ap);
   const bands=new Map(),hard=new Path2D(),coastP=new Path2D();
-  for(let v=0;v<vis.length;v+=3){const i=vis[v],X=vis[v+1],Y=vis[v+2],p=o[i];const cult=p&&POL[p].k;
-    for(let d=0;d<6;d++){const n=NB[i*6+d],q=n>=0?o[n]:-1;const a=HU[(d+5)%6],b=HU[d];
+  for(let v=0;v<vis.length;v+=3){const i=vis[v],X=vis[v+1],Y=vis[v+2],p=own[i],cu=p&&kc[p];
+    for(let d=0;d<6;d++){const n=NB[i*6+d],q=n>=0?own[n]:-1,a=HU[(d+5)%6],b=HU[d];
       if(n<0){coastP.moveTo(X+a[0]*rr,Y+a[1]*rr);coastP.lineTo(X+b[0]*rr,Y+b[1]*rr)}
-      if(p&&q!==p&&(show.cult||!cult)){let B=bands.get(p);if(!B){B=new Path2D();bands.set(p,B)}B.moveTo(X+a[0]*rr*s,Y+a[1]*rr*s);B.lineTo(X+b[0]*rr*s,Y+b[1]*rr*s);
+      if(p&&q!==p&&(cult||!cu)){let B=bands.get(p);if(!B){B=new Path2D();bands.set(p,B)}B.moveTo(X+a[0]*rr*s,Y+a[1]*rr*s);B.lineTo(X+b[0]*rr*s,Y+b[1]*rr*s);
         if(n>=0&&(q===0||p<q)){hard.moveTo(X+a[0]*rr,Y+a[1]*rr);hard.lineTo(X+b[0]*rr,Y+b[1]*rr)}}}}
   c.lineCap='round';
-  for(const[p,B]of bands){const P=POL[p];c.strokeStyle=P.line;c.globalAlpha=P.k?.45:.95;c.lineWidth=P.k?Math.max(1,bw*.4):bw;c.stroke(B)}
+  for(const[p,B]of bands){c.strokeStyle=line[p];c.globalAlpha=kc[p]?.45:.95;c.lineWidth=kc[p]?Math.max(1,bw*.4):bw;c.stroke(B)}
   c.globalAlpha=1;c.strokeStyle='rgba(30,22,12,.55)';c.lineWidth=Math.max(.8,bw*.22);c.stroke(hard);
   c.strokeStyle='rgba(28,40,40,.7)';c.lineWidth=Math.max(1,rr*.12);c.stroke(coastP);
-  if(show.lab)drawLabels(c,offs);
-  cacheView={...view};cacheSnap=snapI;blit();lastRender=performance.now()-t0}
-function hexPath(P,X,Y,r){P.moveTo(X+HU[0][0]*r,Y+HU[0][1]*r);for(let j=1;j<6;j++)P.lineTo(X+HU[j][0]*r,Y+HU[j][1]*r);P.closePath()}
-function drawLabels(c,offs){const labs=labelsFor(snapI),rr=R*view.k,placed=[];c.textAlign='center';c.textBaseline='middle';
-  for(const lb of labs){const P=POL[lb.p];if(P.k&&!show.cult)continue;let fs=Math.sqrt(lb.n)*rr*(P.k?.38:.55);fs=Math.min(P.k?18:40,fs);if(fs<(P.k?10:10.5))continue;
-    const txt=P.k?P.n:P.n.toUpperCase();c.font=`${P.k?'italic 500':'700'} ${fs}px ${P.k?'Georgia,serif':'Cinzel,Georgia,serif'}`;
-    if('letterSpacing'in c)c.letterSpacing=P.k?'0px':(fs*.12)+'px';let w=c.measureText(txt).width;
-    const maxW=Math.sqrt(lb.n)*rr*2.6;if(w>maxW){fs*=maxW/w;if(fs<10)continue;c.font=`${P.k?'italic 500':'700'} ${fs}px ${P.k?'Georgia,serif':'Cinzel,Georgia,serif'}`;if('letterSpacing'in c)c.letterSpacing=P.k?'0px':(fs*.12)+'px';w=c.measureText(txt).width}
+};
+const WSRC=`const paint=${PAINT.toString()};let D=null;
+onmessage=e=>{const m=e.data;if(m.init){D=m.D;postMessage({ok:typeof OffscreenCanvas!=='undefined'&&typeof Path2D!=='undefined'});return}
+ try{const own=D.ownAll.subarray(m.snap*D.L,(m.snap+1)*D.L),cv=new OffscreenCanvas(m.w,m.h);paint(cv.getContext('2d'),D,Object.assign({},m.o,{own}));const bmp=cv.transferToImageBitmap();postMessage({id:m.id,bmp},[bmp])}
+ catch(err){postMessage({id:m.id,err:String(err)})}};`;
+let DM=null,worker=null,wReady=false,reqId=0;const pend=new Map();
+function startWorker(){return new Promise(res=>{try{worker=new Worker(URL.createObjectURL(new Blob([WSRC],{type:'text/javascript'})));
+  const to=setTimeout(()=>res(false),2500);
+  worker.onmessage=e=>{const m=e.data;if('ok'in m){clearTimeout(to);wReady=m.ok;res(m.ok);return}const cb=pend.get(m.id);pend.delete(m.id);if(cb)cb(m.err?null:m.bmp)};
+  worker.onerror=()=>{clearTimeout(to);wReady=false;res(false)};
+  worker.postMessage({init:1,D:DM})}catch(e){res(false)}})}
+function renderJob(snap,o,w,h){return new Promise(res=>{
+  if(wReady){const id=++reqId;pend.set(id,b=>{if(b)res(b);else mainPaint()});worker.postMessage({id,snap,o,w,h});return}
+  mainPaint();function mainPaint(){setTimeout(()=>{const cv=document.createElement('canvas');cv.width=w;cv.height=h;PAINT(cv.getContext('2d'),DM,Object.assign({},o,{own:OWN[snap]}));res(cv)},0)}})}
+// ---- world textures
+let texW=4096,texK,texTop,texBot,texH,texGen=0,shown=-1,fade=null;const TEX=new Map(),texPending=new Set();
+function texSetup(){texW=Math.min(Wd,Hd)<=760&&Math.max(Wd,Hd)<=1100?2048:4096;texK=texW/(2*Math.PI);texTop=YTOP+R*1.2;texBot=YBOT-R*1.2;texH=Math.ceil((texTop-texBot)*texK)}
+const texOpts=()=>({vx:0,vy:(texTop+texBot)/2,k:texK,w:texW,h:texH,offs:[0],cult:show.cult,grid:show.grid});
+function ensureTex(s){if(s<0||s>=SN.length||TEX.has(s)||texPending.has(s))return;texPending.add(s);const gen=texGen;
+  renderJob(s,texOpts(),texW,texH).then(async bmp=>{texPending.delete(s);if(gen!==texGen){bmp.close&&bmp.close();return}let half=null;
+    if(texW>2048)try{half=await createImageBitmap(bmp,{resizeWidth:texW/2,resizeHeight:Math.round(texH/2),resizeQuality:'high'})}catch(e){}
+    TEX.set(s,{bmp,half,used:performance.now()});if(s===snapI&&shown>=0&&shown!==s&&TEX.has(shown))fade={from:shown,t0:performance.now()};trimTex();needBase=1})}
+function trimTex(){if(TEX.size<=4)return;const keep=new Set([snapI,snapI+1,shown,fade&&fade.from]);
+  const old=[...TEX].filter(([s])=>!keep.has(s)).sort((a,b)=>a[1].used-b[1].used);while(TEX.size>4&&old.length){const[s,t]=old.shift();t.bmp.close&&t.bmp.close();t.half&&t.half.close();TEX.delete(s)}}
+function resetTextures(){texGen++;for(const t of TEX.values()){t.bmp.close&&t.bmp.close();t.half&&t.half.close()}TEX.clear();texPending.clear();shown=-1;fade=null;crisp=null;ensureTex(snapI);scheduleCrisp()}
+// ---- sharp view when zoomed in
+let crisp=null,crispBusy=0,crispAgain=0,crispTimer=0;
+const wantCrisp=()=>view.k*DPR*2*Math.PI>texW*1.08;
+function scheduleCrisp(){clearTimeout(crispTimer);if(wantCrisp())crispTimer=setTimeout(doCrisp,130)}
+function doCrisp(){if(crispBusy){crispAgain=1;return}if(!wantCrisp()||!TEX.has(snapI))return;crispBusy=1;const v={...view},s=snapI,gen=texGen,w=Math.round(Wd*DPR),h=Math.round(Hd*DPR);
+  renderJob(s,{vx:v.x,vy:v.y,k:v.k*DPR,w,h,offs:offsets(),cult:show.cult,grid:show.grid},w,h).then(bmp=>{crispBusy=0;
+    if(gen===texGen&&s===snapI){if(crisp&&crisp.bmp.close)crisp.bmp.close();crisp={bmp,v,s};needBase=1}else bmp.close&&bmp.close();
+    if(crispAgain){crispAgain=0;scheduleCrisp()}})}
+// ---- compositing
+let needBase=1,needLab=1;
+function blitTex(t,alpha){const c=bctx,k=view.k*DPR,dw=2*Math.PI*k,img=t.half&&dw<texW*.6?t.half:t.bmp;t.used=performance.now();c.globalAlpha=alpha;
+  for(const off of offsets())c.drawImage(img,((-Math.PI+off-view.x)*view.k+Wd/2)*DPR,((view.y-texTop)*view.k+Hd/2)*DPR,dw,(texTop-texBot)*k);c.globalAlpha=1}
+function drawBase(now){const c=bctx;c.setTransform(1,0,0,1,0,0);c.fillStyle='#174452';c.fillRect(0,0,base.width,base.height);c.imageSmoothingEnabled=true;
+  const cur=TEX.get(snapI);let more=0;
+  if(fade&&cur&&TEX.has(fade.from)){const a=Math.min(1,(now-fade.t0)/450);blitTex(TEX.get(fade.from),1);blitTex(cur,a);if(a<1)more=1;else fade=null}
+  else{fade=null;const t=cur||TEX.get(shown);if(t)blitTex(t,1)}
+  if(cur&&!fade)shown=snapI;
+  if(crisp&&crisp.s===snapI&&!fade&&wantCrisp()){const v=crisp.v,sc=view.k/v.k;let dx=view.x-v.x;if(dx>Math.PI)dx-=2*Math.PI;if(dx<-Math.PI)dx+=2*Math.PI;
+    c.drawImage(crisp.bmp,(Wd/2-Wd/2*sc-dx*view.k)*DPR,(Hd/2-Hd/2*sc+(view.y-v.y)*view.k)*DPR,Wd*DPR*sc,Hd*DPR*sc)}
+  return more}
+function viewChanged(){clampView();needBase=needLab=1;scheduleCrisp()}
+
+// ---- labels, cities, selection (lab canvas)
+const labW=new Map();let cityHits=[];
+function measureLab(c,txt,cu){const key=(cu?'i':'b')+txt;let w=labW.get(key);if(w===undefined){c.font=`${cu?'italic 500':'700'} 100px ${cu?'Georgia,serif':'Cinzel,Georgia,serif'}`;if('letterSpacing'in c)c.letterSpacing=cu?'0px':'12px';w=c.measureText(txt).width/100;labW.set(key,w)}return w}
+function drawLabels(c,offs){const labs=labelsFor(snapI),rr=R*view.k,placed=[];c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+  for(let li=0;li<labs.length&&li<400;li++){const lb=labs[li],P=POL[lb.p];if(P.k&&!show.cult)continue;let fs=Math.min(P.k?18:40,Math.sqrt(lb.n)*rr*(P.k?.38:.55));if(fs<10)continue;
+    const txt=P.k?P.n:P.n.toUpperCase(),u=measureLab(c,txt,P.k),maxW=Math.sqrt(lb.n)*rr*2.6;if(u*fs>maxW){fs=maxW/u;if(fs<10)continue}const w=u*fs;
     for(const off of offs){const X=sx(lb.x,off),Y=sy(lb.y);if(X<-w||X>Wd+w||Y<-20||Y>Hd+20)continue;const bx=[X-w/2-4,Y-fs/2-2,X+w/2+4,Y+fs/2+2];
       if(placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]))continue;placed.push(bx);
-      c.lineWidth=Math.max(2,fs*.16);c.strokeStyle='rgba(250,244,228,.75)';c.lineJoin='round';c.strokeText(txt,X,Y);c.fillStyle=P.k?'rgba(70,58,40,.8)':`rgb(${P.rgb.map(v=>Math.round(v*.45))})`;c.fillText(txt,X,Y)}}
+      c.font=`${P.k?'italic 500':'700'} ${fs}px ${P.k?'Georgia,serif':'Cinzel,Georgia,serif'}`;if('letterSpacing'in c)c.letterSpacing=P.k?'0px':(fs*.12)+'px';
+      c.lineWidth=Math.max(2,fs*.16);c.strokeStyle='rgba(250,244,228,.75)';c.strokeText(txt,X,Y);c.fillStyle=P.k?'rgba(70,58,40,.8)':P.dark;c.fillText(txt,X,Y)}}
   if('letterSpacing'in c)c.letterSpacing='0px'}
-let lastRender=0;
-function blit(){bctx.setTransform(1,0,0,1,0,0);bctx.clearRect(0,0,base.width,base.height);if(!cacheView)return;
-  const sc=view.k/cacheView.k;let dx=view.x-cacheView.x;if(dx>Math.PI)dx-=2*Math.PI;if(dx<-Math.PI)dx+=2*Math.PI;
-  if(Math.abs(sc-1)<1e-9&&Math.abs(dx)<1e-12&&Math.abs(view.y-cacheView.y)<1e-12){bctx.drawImage(cache,0,0);return}
-  bctx.setTransform(DPR,0,0,DPR,0,0);bctx.fillStyle='#174452';bctx.fillRect(0,0,Wd,Hd);bctx.fillStyle=oceanPat;bctx.fillRect(0,0,Wd,Hd);
-  const tx=Wd/2-Wd/2*sc-dx*view.k,ty=Hd/2-Hd/2*sc+(view.y-cacheView.y)*view.k;bctx.setTransform(DPR*sc,0,0,DPR*sc,tx*DPR,ty*DPR);bctx.drawImage(cache,0,0,Wd,Hd);bctx.setTransform(1,0,0,1,0,0)}
-let rTimer=0;function viewChanged(){clampView();blit();clearTimeout(rTimer);rTimer=setTimeout(renderBase,lastRender>40?140:60);dirty=1}
-function crossfade(){const f=fadeC.getContext('2d');f.setTransform(1,0,0,1,0,0);f.clearRect(0,0,fadeC.width,fadeC.height);f.drawImage(base,0,0);fadeC.style.transition='none';fadeC.style.opacity=1;
-  requestAnimationFrame(()=>{fadeC.style.transition='';fadeC.style.opacity=0})}
+let selPath=null;
+function selPathFor(pid){if(selPath&&selPath.snap===snapI&&selPath.pid===pid)return selPath.p;const o=OWN[snapI],P=new Path2D();
+  for(let i=0;i<L;i++){if(o[i]!==pid)continue;for(let d=0;d<6;d++){const n=NB[i*6+d];if(n>=0&&o[n]===pid)continue;const a=HU[(d+5)%6],b=HU[d];P.moveTo(HXc[i]+a[0]*R,HYc[i]-a[1]*R);P.lineTo(HXc[i]+b[0]*R,HYc[i]-b[1]*R)}}
+  selPath={snap:snapI,pid,p:P};return P}
+const cityW=new Map();
+function drawLab(){const c=lctx;c.setTransform(DPR,0,0,DPR,0,0);c.clearRect(0,0,Wd,Hd);cityHits=[];if(!OWN)return;const offs=offsets(),rr=R*view.k;
+  if(selPid){const P=selPathFor(selPid),k=view.k;c.lineCap='round';c.lineJoin='round';
+    for(const off of offs){c.setTransform(DPR*k,0,0,-DPR*k,DPR*((off-view.x)*k+Wd/2),DPR*(view.y*k+Hd/2));
+      c.strokeStyle='rgba(240,212,138,.35)';c.lineWidth=Math.max(5,rr*.7)/k;c.stroke(P);c.strokeStyle='#f0d48a';c.lineWidth=Math.max(1.6,rr*.18)/k;c.stroke(P)}
+    c.setTransform(DPR,0,0,DPR,0,0)}
+  if(show.lab)drawLabels(c,offs);
+  if(show.city){const zf=view.k/fitK,placed=[],o=OWN[snapI];c.textBaseline='middle';c.textAlign='left';
+    for(const ct of CTS){if(year<ct.f||(ct.e&&year>=ct.e))continue;if(ct.tier===3&&zf<4)continue;if(ct.tier===2&&zf<2.4)continue;
+      const own=ct.lp>=0?o[ct.lp]:0,P=POL[own],nm=cityName(ct,year),fs=ct.tier===1?12.5:11.5,font=`600 ${fs}px Inter,sans-serif`;
+      let w=cityW.get(nm+fs);if(w===undefined){c.font=font;w=c.measureText(nm).width;cityW.set(nm+fs,w)}
+      for(const off of offs){const X=sx(ct.x,off),Y=sy(ct.y);if(X<-80||X>Wd+80||Y<-30||Y>Hd+30)continue;
+        const bh=fs+8,bx=X-(w+20)/2,by=Y-bh-9,bb=[bx-2,by-2,bx+w+22,Y+7];if(placed.some(q=>bb[0]<q[2]&&bb[2]>q[0]&&bb[1]<q[3]&&bb[3]>q[1]))continue;placed.push(bb);
+        c.font=font;c.fillStyle='rgba(12,18,22,.86)';rrect(c,bx,by,w+20,bh,bh/2);c.fill();c.fillStyle=own?P.css:'#8d8572';rrect(c,bx,by,10,bh,[bh/2,0,0,bh/2]);c.fill();
+        c.strokeStyle='rgba(212,175,95,.55)';c.lineWidth=1;rrect(c,bx,by,w+20,bh,bh/2);c.stroke();c.fillStyle='#f2ead6';c.fillText(nm,bx+14,by+bh/2+.5);
+        c.beginPath();hexAt(c,X,Y,ct.tier===1?5.5:4.5);c.fillStyle=own?P.css:'#8d8572';c.fill();c.strokeStyle='#f0d48a';c.lineWidth=1.5;c.stroke();
+        cityHits.push({k:'city',ct,x:X,y:Y,r:9})}}}}
 
-// ================= overlay (cities, events, selection)
-let hits=[],dirty=1,hoverHit=null;
+// ---- event markers (top canvas, every frame while something pulses)
+let hits=[],fxIdle=0;
 function glyph(c,t,X,Y,s){c.save();c.translate(X,Y);c.scale(s,s);c.strokeStyle='#fff';c.fillStyle='#fff';c.lineWidth=1.6/s*Math.max(1,s*.9);c.lineCap='round';c.lineJoin='round';c.beginPath();
   if(t==='war'){c.moveTo(-5,-5);c.lineTo(5,5);c.moveTo(5,-5);c.lineTo(-5,5);c.moveTo(-6,2);c.lineTo(-2,6);c.moveTo(6,2);c.lineTo(2,6);c.stroke()}
   else if(t==='pol'){c.moveTo(-6,4);c.lineTo(-6,-3);c.lineTo(-3,0);c.lineTo(0,-5);c.lineTo(3,0);c.lineTo(6,-3);c.lineTo(6,4);c.closePath();c.fill()}
@@ -354,52 +417,35 @@ function glyph(c,t,X,Y,s){c.save();c.translate(X,Y);c.scale(s,s);c.strokeStyle='
   else if(t==='cul'){c.moveTo(-7,-2);c.lineTo(0,-7);c.lineTo(7,-2);c.closePath();c.fill();c.fillRect(-6,4,12,2);c.fillRect(-5,-1,2,5);c.fillRect(-1,-1,2,5);c.fillRect(3,-1,2,5)}
   else{c.moveTo(0,-7);c.bezierCurveTo(5,-2,6,2,3,6);c.quadraticCurveTo(0,7.5,-3,6);c.bezierCurveTo(-6,2,-3,-1,0,-7);c.fill()}
   c.restore()}
-function ownerAt(lat,lon){const g=nearestGrid(lon*D2R,projY(Math.max(-56,Math.min(82,lat))));const p=g>=0?landPos[g]:-1;return p>=0?OWN[snapI][p]:0}
 function nearestGrid(x,y){const r=Math.round((YTOP-y)/RH);let best=-1,bd=1e9;for(let rr=r-1;rr<=r+1;rr++){if(rr<0||rr>=ROWS)continue;const cc=Math.floor((x+Math.PI)/W-((rr&1)?.5:0));
   for(let c2=cc-1;c2<=cc+1;c2++){const c=(c2+COLS)%COLS;let dx=Math.abs(cxOf(c,rr)-x);if(dx>Math.PI)dx=2*Math.PI-dx;const d=dx*dx+(cyOf(rr)-y)**2;if(d<bd){bd=d;best=rr*COLS+c}}}return best}
-CT.forEach(c=>{c.x=c.lon*D2R;c.y=projY(c.lat)});const CTS=[...CT].sort((a,b)=>a.tier-b.tier||a.f-b.f);EV.forEach(e=>{e.x=e.lon*D2R;e.y2=projY(Math.max(-60,Math.min(84,e.lat)))});
+function ownerAt(lat,lon){const g=nearestGrid(lon*D2R,projY(Math.max(-56,Math.min(82,lat))));const p=g>=0?landPos[g]:-1;return p>=0?OWN[snapI][p]:0}
+CT.forEach(c=>{c.x=c.lon*D2R;c.y=projY(c.lat)});EV.forEach(e=>{e.x=e.lon*D2R;e.y2=projY(Math.max(-60,Math.min(84,e.lat)))});
+const CTS=[...CT].sort((a,b)=>a.tier-b.tier||a.f-b.f);
 function evVisible(e){if(!show[e.t])return 0;const w=winOf(year);if(e.end){if(year<e.y-w||year>e.end+w)return 0;return year>=e.y&&year<=e.end?1:.45}
   const d=Math.abs(year-e.y);if(d>w)return 0;return 1-.6*d/w}
-let selEdges=null;
-function drawOverlay(now){const c=octx;c.setTransform(DPR,0,0,DPR,0,0);c.clearRect(0,0,Wd,Hd);hits=[];const offs=offsets(),rr=R*view.k;
-  // selected realm outline
-  if(selPid){if(!selEdges||selEdges.snap!==snapI||selEdges.pid!==selPid)selEdges=edgesOf(selPid);
-    const P=new Path2D();for(const off of offs)for(const[x1,y1,x2,y2]of selEdges.e){P.moveTo(sx(x1,off),sy(y1));P.lineTo(sx(x2,off),sy(y2))}
-    c.lineCap='round';c.strokeStyle='rgba(240,212,138,.35)';c.lineWidth=Math.max(5,rr*.7);c.stroke(P);c.strokeStyle='#f0d48a';c.lineWidth=Math.max(1.6,rr*.18);c.stroke(P)}
-  // cities
-  if(show.city){const zf=view.k/fitK;c.textBaseline='middle';c.textAlign='left';
-    const placed=[];for(const ct of CTS){if(year<ct.f||(ct.e&&year>=ct.e))continue;if(ct.tier===3&&zf<4)continue;if(ct.tier===2&&zf<2.4)continue;
-      const own=ownerAt(ct.lat,ct.lon),P=POL[own],nm=cityName(ct,year);
-      for(const off of offs){const X=sx(ct.x,off),Y=sy(ct.y);if(X<-80||X>Wd+80||Y<-30||Y>Hd+30)continue;
-        const fs=ct.tier===1?12.5:11.5;c.font=`600 ${fs}px Inter,sans-serif`;const w=c.measureText(nm).width,bh=fs+8,bx=X-(w+20)/2,by=Y-bh-9;const bb=[bx-2,by-2,bx+w+22,Y+7];
-        if(placed.some(q=>bb[0]<q[2]&&bb[2]>q[0]&&bb[1]<q[3]&&bb[3]>q[1]))continue;placed.push(bb);
-        c.fillStyle='rgba(12,18,22,.86)';rrect(c,bx,by,w+20,bh,bh/2);c.fill();c.fillStyle=own?P.css:'#8d8572';rrect(c,bx,by,10,bh,[bh/2,0,0,bh/2]);c.fill();
-        c.strokeStyle='rgba(212,175,95,.55)';c.lineWidth=1;rrect(c,bx,by,w+20,bh,bh/2);c.stroke();
-        c.fillStyle='#f2ead6';c.fillText(nm,bx+14,by+bh/2+.5);
-        c.beginPath();hexAt(c,X,Y,ct.tier===1?5.5:4.5);c.fillStyle=own?P.css:'#8d8572';c.fill();c.strokeStyle='#f0d48a';c.lineWidth=1.5;c.stroke();
-        hits.push({k:'city',ct,x:X,y:Y,r:9})}}}
-  // events
-  const vis=[];for(const e of EV){const a=evVisible(e);if(a>0)vis.push([e,a])}
-  vis.sort((a,b)=>a[1]-b[1]);
-  for(const[e,a]of vis)for(const off of offs){const X=sx(e.x,off),Y=sy(e.y2);if(X<-20||X>Wd+20||Y<-20||Y>Hd+20)continue;
+let fxList=[],fxYear=null,fxShow='';
+function drawFx(now,force){const key=Object.values(show).join('')+(selEv?selEv.i:'-');if(fxYear!==year||fxShow!==key){force=1;fxYear=year;fxShow=key;fxList=[];for(const e of EV){const a=evVisible(e);if(a>0)fxList.push([e,a])}fxList.sort((a,b)=>a[1]-b[1])}
+  const pulsing=fxList.some(([e,a])=>a>.92||selEv===e);if(!force&&!pulsing&&fxIdle)return;fxIdle=!pulsing;
+  const c=octx;c.setTransform(DPR,0,0,DPR,0,0);c.clearRect(0,0,Wd,Hd);const evHits=[],offs=offsets();
+  for(const[e,a]of fxList)for(const off of offs){const X=sx(e.x,off),Y=sy(e.y2);if(X<-20||X>Wd+20||Y<-20||Y>Hd+20)continue;
     const col=TYPES[e.t][1],sel=selEv===e,rad=(sel?14:11)*(.8+.2*a);c.globalAlpha=Math.max(.35,a);
     if(a>.92||sel){const ph=(now/1400+e.i*.13)%1;c.beginPath();c.arc(X,Y,rad+ph*14,0,7);c.strokeStyle=col;c.globalAlpha=(1-ph)*.7;c.lineWidth=2;c.stroke();c.globalAlpha=Math.max(.35,a)}
     c.beginPath();c.arc(X,Y,rad+2,0,7);c.fillStyle='rgba(10,14,16,.75)';c.fill();c.beginPath();c.arc(X,Y,rad,0,7);c.fillStyle=col;c.fill();
     c.lineWidth=sel?2.5:1.5;c.strokeStyle=sel?'#f0d48a':'rgba(255,240,200,.85)';c.stroke();glyph(c,e.t,X,Y,rad/11);c.globalAlpha=1;
-    hits.push({k:'ev',e,x:X,y:Y,r:rad+3})}
-}
+    evHits.push({k:'ev',e,x:X,y:Y,r:rad+3})}
+  hits=cityHits.concat(evHits)}
 function rrect(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
 function hexAt(c,X,Y,r){c.moveTo(X+HU[0][0]*r,Y+HU[0][1]*r);for(let j=1;j<6;j++)c.lineTo(X+HU[j][0]*r,Y+HU[j][1]*r);c.closePath()}
-function edgesOf(pid){const o=OWN[snapI],e=[];for(let i=0;i<L;i++){if(o[i]!==pid)continue;for(let d=0;d<6;d++){const n=NB[i*6+d];if(n>=0&&o[n]===pid)continue;const a=HU[(d+5)%6],b=HU[d];
-  e.push([HXc[i]+a[0]*R,HYc[i]-a[1]*R,HXc[i]+b[0]*R,HYc[i]-b[1]*R])}}return{snap:snapI,pid,e}}
-function loop(now){drawOverlay(now);if(playing)tick(now);requestAnimationFrame(loop)}
+function loop(now){if(playing)tick(now);const moved=needBase||needLab;if(needBase)needBase=drawBase(now);if(needLab){needLab=0;drawLab()}drawFx(now,moved);requestAnimationFrame(loop)}
 
 // ================= year handling
 let lastT=0,playT=0;
 function tick(now){if(!lastT){lastT=now;playT=y2t(year);return}const dt=Math.min(.1,(now-lastT)/1000);lastT=now;playT+=dt*speed/220;
   const ny=t2y(playT);if(ny>=Y1){setYear(Y1);togglePlay(false);return}if(ny!==year){setYear(ny,true);playT=Math.max(playT,y2t(year)-1e-9)}}
 function setYear(y,fromPlay){y=Math.max(Y0,Math.min(Y1,Math.round(y)));if(y===0)y=year<0?1:-1;const prev=year;year=y;
-  const k=snapIdx(year);if(k!==snapI){crossfade();snapI=k;selEdges=null;renderBase()}
+  const k=snapIdx(year);if(k!==snapI){snapI=k;selPath=null;if(crisp&&crisp.bmp.close)crisp.bmp.close();crisp=null;ensureTex(snapI);if(TEX.has(snapI)&&shown>=0&&shown!==snapI)fade={from:shown,t0:performance.now()};needBase=1;scheduleCrisp()}
+  if(playing)ensureTex(snapI+1);needLab=1;
   if(fromPlay){for(const e of EV){if(e.y>prev&&e.y<=year&&show[e.t]){toast(e);discover(e)}}}
   const er=eraOf(year);if(!erasSeen.has(er[0])){erasSeen.add(er[0]);store.set('eras',[...erasSeen])}
   if(!fromPlay)playT=y2t(year);updHud();updThumb();if(!rafPanel){rafPanel=setTimeout(()=>{rafPanel=0;renderPane()},fromPlay?250:30)}}
@@ -407,7 +453,7 @@ let rafPanel=0;
 function updHud(){$('yr').innerHTML=`${Math.abs(year)}<small>${year<0?'BCE':'CE'}</small>`;$('era').textContent=eraOf(year)[0]+' Era';
   const s=SN[snapI],nx=SN[snapI+1];$('snap').textContent=`Borders: ${fy(s.y)} map`+(nx?` · next ${fyS(nx.y)}`:'');
   $('codex').querySelector('span').textContent=`Codex ${seenEv.size} / ${EV.length}`;$('codex').querySelector('b').style.width=(100*seenEv.size/EV.length)+'%'}
-function discover(e){if(!seenEv.has(e.i)){seenEv.add(e.i);store.set('seen',[...seenEv]);updHud()}}
+let seenT=0;function discover(e){if(!seenEv.has(e.i)){seenEv.add(e.i);clearTimeout(seenT);seenT=setTimeout(()=>store.set('seen',[...seenEv]),1500);updHud()}}
 function toast(e){const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast plate';d.style.setProperty('--c',TYPES[e.t][1]);
   d.innerHTML=`<b><em>${esc(fy(e.y))}</em>${esc(e.title)}</b><span>${esc(e.d)}</span>`;d.onclick=()=>openEvent(e);box.appendChild(d);setTimeout(()=>d.remove(),4200)}
 
@@ -490,7 +536,7 @@ function drawSpark(){const cv=$('spark');if(!cv)return;const w=cv.clientWidth,h=
   c.beginPath();SN.forEach((s,i)=>{const x=X(s.y),y=Y(v[i]);i?c.lineTo(x,y):c.moveTo(x,y);if(i<SN.length-1)c.lineTo(X(SN[i+1].y),y)});c.strokeStyle=P.css;c.lineWidth=2;c.stroke();
   c.strokeStyle='#f0d48a';c.lineWidth=1.5;c.beginPath();c.moveTo(X(year),4);c.lineTo(X(year),h-18);c.stroke();
   c.fillStyle='#a59d8b';c.font='10px Inter';c.textAlign='center';[-3000,1,1000,1500,1800,2000].forEach(y=>c.fillText(y<0?-y+' BC':y,X(y),h-5))}
-function selectRealm(p){selPid=p;selEdges=null;if(p){$('side').classList.remove('off');setTab('realm')}else renderPane()}
+function selectRealm(p){selPid=p;selPath=null;needLab=1;if(p){$('side').classList.remove('off');setTab('realm')}else renderPane()}
 // quiz
 let Q=null,qStats=store.get('quiz',{n:0,total:0,best:0,streak:0});
 function paneQuiz(){let h=`<h5>GUESS THE YEAR</h5>`;
@@ -524,17 +570,18 @@ function pickRes(r){$('res').classList.remove('on');$('q').blur();if(!r)return;i
 $('layT').innerHTML=Object.entries(TYPES).map(([k,[n,c]])=>`<label><input type="checkbox" data-l="${k}" checked><span class="dot" style="background:${c}"></span>${n}</label>`).join('');
 $('layBtn').onclick=()=>$('layers').classList.toggle('on');
 document.querySelectorAll('#layT input').forEach(i=>i.onchange=()=>{show[i.dataset.l]=i.checked?1:0;renderPane()});
-[['lCity','city'],['lLab','lab'],['lCult','cult'],['lGrid','grid']].forEach(([id,k])=>$(id).onchange=e=>{show[k]=e.target.checked?1:0;renderBase()});
+[['lCity','city'],['lLab','lab'],['lCult','cult'],['lGrid','grid']].forEach(([id,k])=>$(id).onchange=e=>{show[k]=e.target.checked?1:0;needLab=1;if(k==='cult'||k==='grid')resetTextures()});
 document.addEventListener('pointerdown',e=>{if(!$('tools').contains(e.target))$('res').classList.remove('on');if(!$('layers').contains(e.target)&&!$('layBtn').contains(e.target))$('layers').classList.remove('on')});
 
 // ================= boot
 (async()=>{try{await init()}catch(err){$('loadMsg').textContent='This browser could not decompress the map data ('+err.message+').';return}
-  makeOcean();buildTimeline();snapI=snapIdx(year);erasSeen.add(eraOf(year)[0]);
+  buildTimeline();snapI=snapIdx(year);erasSeen.add(eraOf(year)[0]);
   if(innerWidth<=760)$('side').classList.add('off');
-  addEventListener('resize',()=>{resize();buildTimeline();updThumb()});resize();view.x=.55;view.y=projY(38);view.k=fitK*(innerWidth<=760?2.2:1.9);clampView();renderBase();
+  addEventListener('resize',()=>{resize();buildTimeline();updThumb()});resize();texSetup();view.x=.55;view.y=projY(38);view.k=fitK*(innerWidth<=760?2.2:1.9);clampView();
+  await startWorker();ensureTex(snapI);await new Promise(r=>{const t=()=>TEX.has(snapI)?r():setTimeout(t,30);t()});needBase=needLab=1;scheduleCrisp();
   updHud();updThumb();renderPane();requestAnimationFrame(loop);
   $('load').style.opacity=0;setTimeout(()=>$('load').remove(),500);
-  document.fonts&&document.fonts.ready.then(()=>renderBase())})();
+  document.fonts&&document.fonts.ready.then(()=>{labW.clear();cityW.clear();needLab=1})})();
 }
 </script>
 <script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>

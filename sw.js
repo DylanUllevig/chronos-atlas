@@ -1,5 +1,5 @@
 // Chronos Atlas service worker: caches the app so it opens offline once installed.
-const VERSION = 'eef2223e2b';
+const VERSION = '8ce80faaec';
 const ASSETS = [
   "./",
   "./index.html",
