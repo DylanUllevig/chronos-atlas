@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chronos Atlas</title>
+<meta name="claude:search" content="An interactive atlas of world history from 4000 BCE to today, drawn as a hex-tile strategy-game map. Scrub or play a timeline to watch empires rise and fall, with cities, battles, wars, discoveries and disasters pinned in place and year. Includes realm statistics, search and a guess-the-year quiz.">
+<meta name="description" content="An interactive hex-map atlas of world history, 4000 BCE to today.">
+<meta name="theme-color" content="#0d1418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/cinzel-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Cinzel;font-weight:500 600;font-display:swap;src:url(fonts/cinzel-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Cinzel;font-weight:700;font-display:swap;src:url(fonts/cinzel-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
+</style>
+<style>
+:root{--ink:#0d1418;--ink2:#141f26;--ink3:#1c2a33;--line:rgba(212,175,95,.22);--gold:#d4af5f;--gold2:#f0d48a;--txt:#ece4d2;--mut:#a59d8b;--sea:#163f4d;
+--war:#d0473b;--pol:#d9a83a;--sci:#3fb0d0;--exp:#45b583;--cul:#9b78d6;--dis:#e3803f;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--txt);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.cz{font-family:Cinzel,Georgia,serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;background:radial-gradient(120% 90% at 50% 40%,#1d5463 0%,#123845 55%,#0b2630 100%)}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#fade{pointer-events:none;transition:opacity .55s ease}
+#over{cursor:grab}#over.drag{cursor:grabbing}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--ink);z-index:50;transition:opacity .5s}
+#load div{text-align:center}#load b{display:block;font:600 30px/1.1 Cinzel,serif;color:var(--gold);letter-spacing:.06em}
+#load span{color:var(--mut);font-size:14px}
+</style>
+<div id="stage"><canvas id="base"></canvas><canvas id="fade"></canvas><canvas id="over"></canvas></div>
+<div id="load"><div><b>Chronos Atlas</b><span id="loadMsg">Unrolling six thousand years of maps…</span></div></div>
+
+<style>
+.plate{position:fixed;z-index:10;background:linear-gradient(180deg,rgba(20,31,38,.94),rgba(13,20,24,.94));border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(240,212,138,.08);backdrop-filter:blur(6px)}
+#hud{top:14px;left:14px;padding:12px 18px 12px 16px;display:flex;gap:16px;align-items:center}
+#yr{font:700 40px/1 Cinzel,serif;color:var(--gold2);letter-spacing:.02em;white-space:nowrap;text-shadow:0 2px 12px rgba(212,175,95,.25)}
+#yr small{font-size:.45em;color:var(--gold);margin-left:6px}
+#hudR{display:flex;flex-direction:column;gap:3px}
+#era{font:600 13px/1.2 Cinzel,serif;color:var(--txt);letter-spacing:.08em}
+#snap{font-size:12px;color:var(--mut)}
+#codex{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+#codex i{display:block;width:90px;height:5px;border-radius:3px;background:var(--ink3);overflow:hidden}
+#codex i b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+#brand{font:600 11px/1 Cinzel,serif;color:var(--gold);letter-spacing:.18em;opacity:.8}
+#tools{z-index:13;top:14px;right:14px;padding:8px;display:flex;gap:6px;align-items:center}
+#q{width:230px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--ink);padding:0 12px;font-size:16px}
+#q::placeholder{color:var(--mut)}
+.ib{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;color:var(--gold2);background:var(--ink2)}
+.ib:hover{background:var(--ink3)}.ib svg{width:18px;height:18px}
+#res{position:absolute;top:54px;right:8px;width:320px;max-height:360px;overflow:auto;display:none;padding:6px}
+#res.on{display:block}
+#res button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:8px 10px;border-radius:8px}
+#res button:hover,#res button.hi{background:var(--ink3)}
+#res em{font-style:normal;font-size:11px;color:var(--mut);margin-left:auto;white-space:nowrap}
+#layers{z-index:13;top:70px;right:14px;padding:10px;display:none;flex-direction:column;gap:4px;width:200px}
+#layers.on{display:flex}
+#layers label{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:14px}
+#layers label:hover{background:var(--ink3)}
+#layers input{accent-color:var(--gold);width:16px;height:16px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+#layers h4{margin:4px 8px 2px;font:600 11px Cinzel,serif;letter-spacing:.12em;color:var(--gold)}
+#zoom{left:14px;top:128px;display:flex;flex-direction:column;padding:6px;gap:6px}
+</style>
+<div id="hud" class="plate">
+  <div id="yr">1279<small>CE</small></div>
+  <div id="hudR"><div id="brand">CHRONOS ATLAS</div><div id="era">Medieval Era</div><div id="snap">Borders: 1279 map</div>
+  <div id="codex" title="Events discovered"><i><b></b></i><span>Codex 0 / 0</span></div></div>
+</div>
+<div id="tools" class="plate">
+  <input id="q" placeholder="Search events, cities, realms" autocomplete="off" aria-label="Search">
+  <button class="ib" id="layBtn" title="Layers" aria-label="Layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/></svg></button>
+  <button class="ib" id="panBtn" title="Chronicle panel" aria-label="Toggle panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+  <div id="res" class="plate"></div>
+</div>
+<div id="layers" class="plate">
+  <h4>EVENTS</h4><div id="layT"></div>
+  <h4>MAP</h4>
+  <label><input type="checkbox" id="lCity" checked>City banners</label>
+  <label><input type="checkbox" id="lLab" checked>Realm names</label>
+  <label><input type="checkbox" id="lCult" checked>Pre-state cultures</label>
+  <label><input type="checkbox" id="lGrid" checked>Hex grid</label>
+</div>
+<div id="zoom" class="plate">
+  <button class="ib" id="zIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="ib" id="zOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
+  <button class="ib" id="zHome" aria-label="Whole world"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></button>
+</div>
+
+<style>
+#side{top:96px;right:14px;bottom:150px;width:360px;display:flex;flex-direction:column;overflow:hidden;transition:transform .3s ease,opacity .3s}
+#side.off{transform:translateX(120%);opacity:0;pointer-events:none}
+#tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px}
+#tabs button{flex:1;padding:12px 4px 10px;font:600 12px Cinzel,serif;letter-spacing:.1em;color:var(--mut);border-bottom:2px solid transparent}
+#tabs button.on{color:var(--gold2);border-color:var(--gold)}
+#pane{flex:1;overflow:auto;padding:14px 16px 18px}
+#pane h3{margin:0 0 2px;font:700 20px/1.2 Cinzel,serif;color:var(--gold2)}
+#pane h5{margin:18px 0 8px;font:600 11px Cinzel,serif;letter-spacing:.14em;color:var(--gold)}
+.sub{color:var(--mut);font-size:13px}
+.ev{display:block;width:100%;text-align:left;padding:10px 12px;margin:0 0 8px;border-radius:10px;background:var(--ink2);border:1px solid rgba(212,175,95,.1);border-left:3px solid var(--c,var(--gold))}
+.ev:hover{background:var(--ink3)}
+.ev.now{border-color:rgba(240,212,138,.45);border-left-color:var(--c)}
+.ev b{display:block;font-weight:600;font-size:14.5px}
+.ev span{display:block;font-size:13px;color:var(--mut);margin-top:2px}
+.ev em{font-style:normal;font-size:11.5px;color:var(--c);font-weight:600;letter-spacing:.03em}
+.card{padding:14px;border-radius:12px;background:var(--ink2);border:1px solid var(--line);margin-bottom:12px}
+.card p{margin:8px 0 10px;font-size:14.5px}
+.chip{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:600;background:rgba(255,255,255,.06);color:var(--c)}
+.lnk{color:var(--gold2);font-size:13px;text-decoration:none;border-bottom:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{background:var(--ink);border-radius:10px;padding:10px}
+.stats b{display:block;font:700 22px/1.1 Cinzel,serif;color:var(--gold2)}
+.stats span{font-size:12px;color:var(--mut)}
+#spark{width:100%;height:110px;display:block}
+.btn{padding:10px 16px;border-radius:10px;background:linear-gradient(180deg,#e2c271,#b8923f);color:#1a1408;font-weight:600;border:0}
+.btn:disabled{opacity:.45}
+.btn2{padding:9px 14px;border-radius:10px;border:1px solid var(--line);color:var(--gold2);background:var(--ink2)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.badges div{padding:8px 4px;text-align:center;border-radius:10px;background:var(--ink);font:600 10px Cinzel,serif;letter-spacing:.06em;color:#5d5a52;border:1px solid transparent}
+.badges div.got{color:var(--gold2);border-color:var(--line);background:linear-gradient(180deg,#2a2618,#171410)}
+.empty{color:var(--mut);font-size:14px;padding:6px 2px}
+.score{font:700 46px/1 Cinzel,serif;color:var(--gold2)}
+</style>
+<aside id="side" class="plate">
+  <nav id="tabs"><button data-t="chron" class="on">Chronicle</button><button data-t="wars">Conflicts</button><button data-t="realm">Realm</button><button data-t="quiz">Quiz</button></nav>
+  <div id="pane"></div>
+</aside>
+
+<style>
+#dock{left:14px;right:14px;bottom:14px;padding:10px 14px 12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;align-items:center}
+#ctrl{display:flex;gap:6px;align-items:center;grid-row:span 2}
+#play{width:52px;height:52px;border-radius:50%;background:linear-gradient(180deg,#e9cb7c,#b28b3a);color:#1a1408;display:grid;place-items:center;box-shadow:0 4px 14px rgba(212,175,95,.35)}
+#play svg{width:22px;height:22px}
+.sb{height:36px;min-width:40px;padding:0 9px;border-radius:9px;border:1px solid var(--line);background:var(--ink2);color:var(--gold2);font-size:12.5px;font-weight:600}
+.sb:hover{background:var(--ink3)}
+#spd{min-width:44px}
+#tl{position:relative;height:46px;cursor:pointer;touch-action:none}
+#eras{position:absolute;left:0;right:0;top:0;height:20px;display:flex;border-radius:6px;overflow:hidden}
+#eras div{height:100%;font:600 10px/20px Cinzel,serif;letter-spacing:.08em;color:rgba(236,228,210,.75);text-align:center;overflow:hidden;white-space:nowrap;border-right:1px solid rgba(0,0,0,.35)}
+#ticks{position:absolute;left:0;right:0;top:22px;height:14px}
+#ticks i{position:absolute;top:0;width:2px;height:100%;border-radius:1px;opacity:.75}
+#ticks u{position:absolute;top:-2px;width:6px;height:6px;margin-left:-3px;transform:rotate(45deg);background:var(--gold);opacity:.55}
+#axis{position:absolute;left:0;right:0;top:36px;height:12px;font-size:10px;color:var(--mut)}
+#axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+#thumb{position:absolute;top:-4px;bottom:6px;width:3px;margin-left:-1.5px;background:var(--gold2);box-shadow:0 0 10px var(--gold2);pointer-events:none;border-radius:2px}
+#thumb::after{content:"";position:absolute;left:-6px;top:-6px;width:15px;height:15px;border-radius:50%;background:var(--gold2);border:3px solid var(--ink)}
+#toasts{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:12;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(520px,90vw)}
+.toast{pointer-events:auto;cursor:pointer;width:100%;padding:10px 14px;border-left:3px solid var(--c);animation:tin .35s ease}
+.toast b{display:block;font-size:14px}.toast span{font-size:12.5px;color:var(--mut)}
+.toast em{font-style:normal;color:var(--c);font-size:11.5px;font-weight:600;margin-right:6px}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}}
+#tip{position:fixed;z-index:15;pointer-events:none;padding:6px 10px;border-radius:8px;background:rgba(13,20,24,.92);border:1px solid var(--line);font:600 12.5px Cinzel,serif;letter-spacing:.04em;display:none;white-space:nowrap}
+#tip span{display:block;font:400 11.5px Inter,sans-serif;color:var(--mut);letter-spacing:0}
+@media (max-width:760px){
+ #hud{left:8px;top:8px;padding:8px 12px;gap:10px}#yr{font-size:28px}#brand,#codex{display:none}
+ #tools{top:auto;bottom:146px;right:8px;left:8px;padding:6px}#q{flex:1;width:auto}#res{top:auto;bottom:54px;left:6px;right:6px;width:auto}
+ #layers{top:auto;bottom:200px;right:8px}
+ #side{top:auto;left:8px;right:8px;bottom:200px;width:auto;height:46vh}#side.off{transform:translateY(130%)}
+ #zoom{display:none}
+ #dock{left:8px;right:8px;bottom:8px;padding:8px 10px;grid-template-columns:minmax(0,1fr)}#ctrl{grid-row:auto;justify-content:center}#ctrl .wide{display:none}#play{width:44px;height:44px}
+ #tools{bottom:150px}#side{bottom:204px;height:42vh}#layers{bottom:204px}#toasts{bottom:224px}
+ #toasts{bottom:206px}
+}
+</style>
+<div id="dock" class="plate">
+  <div id="ctrl">
+    <button class="sb wide" id="prevE" title="Previous event">&#9664;&#9664; Event</button>
+    <button class="sb" id="m10" title="Back 10 years">−10</button>
+    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button>
+    <button class="sb" id="p10" title="Forward 10 years">+10</button>
+    <button class="sb wide" id="nextE" title="Next event">Event &#9654;&#9654;</button>
+    <button class="sb" id="spd" title="Playback speed">1×</button>
+  </div>
+  <div id="tl" role="slider" tabindex="0" aria-label="Year" aria-valuemin="-4000" aria-valuemax="2025"><div id="eras"></div><div id="ticks"></div><div id="axis"></div><div id="thumb"></div></div>
+</div>
+<div id="toasts"></div>
+<div id="tip"></div>
+
+<script>
+const HEX=__HEX__;
+__EVENTS__
+</script>
+<script>
+{
+// ================= constants & helpers
+const TYPES={war:['Battles & wars','#d0473b'],pol:['Empires & politics','#d9a83a'],sci:['Science & invention','#3fb0d0'],exp:['Exploration & trade','#45b583'],cul:['Culture & religion','#9b78d6'],dis:['Disasters & plagues','#e3803f']};
+const ERAS=[['Ancient',-4000,'#4a3b2a'],['Classical',-800,'#3e4a2c'],['Medieval',500,'#2c3f4a'],['Renaissance',1400,'#4a2c3a'],['Industrial',1760,'#4a3f2c'],['Modern',1900,'#2c4a40'],['Atomic',1945,'#3b2c4a'],['Information',1990,'#2c354a']];
+const Y0=-4000,Y1=2025;
+const STOPS=[[-4000,0],[-1000,.13],[0,.27],[1000,.44],[1500,.58],[1800,.73],[1900,.83],[2025,1]];
+const y2t=y=>{for(let i=1;i<STOPS.length;i++){const[a,ta]=STOPS[i-1],[b,tb]=STOPS[i];if(y<=b)return ta+(tb-ta)*(y-a)/(b-a)}return 1};
+const t2y=t=>{t=Math.max(0,Math.min(1,t));for(let i=1;i<STOPS.length;i++){const[a,ta]=STOPS[i-1],[b,tb]=STOPS[i];if(t<=tb)return Math.round(a+(b-a)*(t-ta)/(tb-ta))}return Y1};
+const fy=y=>y<0?`${-y} BCE`:`${y} CE`;
+const fyS=y=>y<0?`${-y} BC`:`${y}`;
+const fixY=y=>y===0?1:y;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('chronos_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('chronos_'+k,JSON.stringify(v))}catch(e){}}};
+const eraOf=y=>{let e=ERAS[0];for(const x of ERAS)if(y>=x[1])e=x;return e};
+const winOf=y=>y<-1000?120:y<0?50:y<1000?30:y<1500?15:y<1800?8:y<1900?4:2;
+
+// ================= colors
+const FAM=[[/Roman Empire|^Rome$|Roman Republic|Western Roman/,'#7d3a96'],[/Byzantine|Eastern Roman/,'#9a4db3'],[/Ottoman/,'#1f8080'],
+[/Mongol|Great Khanate|Golden Horde|Ilkhanate|Chagatai|White Horde|Yuan/,'#3f74a8'],[/^(Han|Han Empire|Tang Empire|Song Empire|Ming|Ming Empire|Ming Chinese Empire|Qing Empire|Sui Empire|China|Republic of China|Qin|Zhou|Zhou states|Shang|Jin|Northern Song|Southern Song)$/,'#d1a12a'],
+[/Russia|Muscovy|Moscow|USSR|Soviet|Kievan|Rus'/,'#4c8040'],[/England|Britain|United Kingdom|British|English/,'#c23b31'],[/^France|French|Franks|Francia|Frankish/,'#3062b0'],
+[/^Spain|Castile|Spanish|New Spain|Viceroyalty of Peru|Río de la Plata|New Granada/,'#da8a24'],[/Portug|Viceroyalty of Brazil|Kingdom of Brazil/,'#2b8060'],[/Holy Roman|German|Prussia/,'#636678'],
+[/Austria|Habsburg/,'#b86a32'],[/Japan|Shogun|Tokugawa/,'#b4314f'],[/United States/,'#335aa8'],[/Achaemenid|Parthian|Sasanian|Persia|Safavid|^Iran$|Seleucid/,'#2aa0b6'],
+[/Caliphate|Umayyad|Abbasid|Rashidun|Mamluk|Saudi|^Arabia$/,'#2f9e6a'],[/Mughal/,'#a8612f'],[/Maurya|Gupta|^India$/,'#e07c2e'],[/Egypt/,'#b88a3a'],[/Inca/,'#d8a531'],[/Aztec|Mexica/,'#2a9d8f'],
+[/Alexander|Macedon/,'#4f6fcf'],[/^Mali|Songhai/,'#c9742c'],[/Carthag/,'#6d4ba6'],[/Denmark|Kalmar/,'#a3334a'],[/Sweden/,'#3a72a8'],[/Timurid/,'#5f8a9e'],[/Brazil$/,'#3aa055'],[/^Canada$/,'#b8434f']];
+const PAL=['#b23a48','#3a6ea5','#2e8b57','#c47f2c','#7b4fa0','#1f8a8a','#a8432c','#4a5fc1','#8a9a2b','#c2577f','#2f6f4f','#9c6b30','#5d3a8c','#d06a3a','#3d8fb8','#7d2f3c','#4f8f2f','#b58a1f','#6a4c93','#2b7a78','#a33b70','#567d46','#c4573a','#36558f','#8f5e2a','#3e7f9e','#9b2f2f','#5a8a6a'];
+const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
+const hex2=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const POL=HEX.polities.map(([n,k])=>{let c=null;for(const[re,col]of FAM)if(re.test(n)){c=col;break}
+  const h=hash(n);let rgb=hex2(c||PAL[h%PAL.length]);if(c){const d=((h>>8)%21)-10;rgb=rgb.map(v=>Math.max(0,Math.min(255,v+d)))}
+  if(k){const g=(rgb[0]+rgb[1]+rgb[2])/3;rgb=rgb.map(v=>Math.round(v*.45+g*.55))}
+  return{n,k,rgb,fill:`rgba(${rgb},${k?.2:.56})`,line:`rgb(${rgb.map(v=>Math.round(v*.82))})`,css:`rgb(${rgb})`}});
+
+// ================= decode data
+async function gunzip(b64){const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const ds=new DecompressionStream('gzip');return new Response(new Blob([bin]).stream().pipeThrough(ds)).arrayBuffer()}
+const G=HEX.grid,{COLS,ROWS,W,R,RH,YTOP,YBOT}=G,SN=HEX.snaps;
+let L=0,landGrid,landPos,HXc,HYc,LAT,LON,NB,TER,OWN,coastOcean;
+const D2R=Math.PI/180,invY=y=>(2.5*Math.atan(Math.exp(.8*y))-.625*Math.PI)/D2R,projY=lat=>1.25*Math.log(Math.tan(Math.PI/4+.4*lat*D2R));
+const cxOf=(c,r)=>-Math.PI+W*(c+.5+((r&1)?.5:0)),cyOf=r=>YTOP-r*RH;
+function nbGrid(c,r,d){const o=r&1;let cc=c,rr=r;
+  if(d===0)cc=c+1;else if(d===3)cc=c-1;else if(d===1){rr=r-1;cc=o?c+1:c}else if(d===2){rr=r-1;cc=o?c:c-1}else if(d===4){rr=r+1;cc=o?c:c-1}else{rr=r+1;cc=o?c+1:c}
+  if(rr<0||rr>=ROWS)return -1;return rr*COLS+((cc+COLS)%COLS)}
+// terrain classes: 0 temperate,1 desert,2 jungle,3 steppe,4 tundra,5 snow
+const BOX=(la,lo,a,b,c,d)=>la>=a&&la<=b&&lo>=c&&lo<=d;
+function terrain(la,lo){const A=Math.abs(la);if(A>72||(la>60&&lo>-75&&lo<-10))return 5;if(A>60)return 4;
+ if(BOX(la,lo,15,32,-17,33)||BOX(la,lo,13,32,33,60)||BOX(la,lo,24,30,68,74)||BOX(la,lo,37,46,75,112)||BOX(la,lo,-32,-19,116,142)||BOX(la,lo,-28,-17,15,25)||BOX(la,lo,-28,-15,-71,-68)||BOX(la,lo,29,37,-117,-103)||BOX(la,lo,26,37,53,63))return 1;
+ if(BOX(la,lo,-12,6,-78,-48)||BOX(la,lo,-6,5,9,30)||BOX(la,lo,-9,8,95,150)||BOX(la,lo,8,22,95,108))return 2;
+ if(BOX(la,lo,44,55,30,90)||BOX(la,lo,32,50,-110,-96)||BOX(la,lo,-40,-30,-66,-58)||BOX(la,lo,8,16,-17,40))return 3;return 0}
+const TERC=[['#d9cc9f','#d2c497'],['#e6d29c','#dfca92'],['#b9c08b','#b1b883'],['#d8cb92','#cfc289'],['#cbc8b5','#c3c0ad'],['#eeede6','#e5e4dc']];
+
+async function init(){
+  const bits=new Uint8Array(await gunzip(HEX.land));const own=new Uint16Array(await gunzip(HEX.own));
+  landGrid=[];for(let i=0;i<COLS*ROWS;i++)if(bits[i>>3]>>(i&7)&1)landGrid.push(i);
+  L=landGrid.length;landPos=new Int32Array(COLS*ROWS).fill(-1);landGrid.forEach((g,i)=>landPos[g]=i);
+  HXc=new Float64Array(L);HYc=new Float64Array(L);LAT=new Float32Array(L);LON=new Float32Array(L);NB=new Int32Array(L*6);TER=new Uint8Array(L);
+  const coast=new Set();
+  for(let i=0;i<L;i++){const g=landGrid[i],r=(g/COLS)|0,c=g%COLS;HXc[i]=cxOf(c,r);HYc[i]=cyOf(r);LAT[i]=invY(HYc[i]);LON[i]=HXc[i]/D2R;
+    for(let d=0;d<6;d++){const n=nbGrid(c,r,d);NB[i*6+d]=n<0?-2:landPos[n];if(n>=0&&landPos[n]<0)coast.add(n)}
+    {const h=hash('t'+g);TER[i]=terrain(LAT[i]+((h&15)-7.5)*.45,LON[i]+(((h>>4)&15)-7.5)*.55)*2+((h>>8)&1)}}
+  coastOcean=[...coast].map(g=>[cxOf(g%COLS,(g/COLS)|0),cyOf((g/COLS)|0)]);
+  OWN=SN.map((s,k)=>own.subarray(k*L,(k+1)*L));
+  computeStats();
+}
+// per-snapshot stats: counts and label anchors
+let STATS=[];
+function computeStats(){STATS=SN.map((s,k)=>{const o=OWN[k],cnt=new Map();for(let i=0;i<L;i++){const p=o[i];if(p)cnt.set(p,(cnt.get(p)||0)+1)}return{cnt,labels:null}})}
+function labelsFor(k){const S=STATS[k];if(S.labels)return S.labels;const o=OWN[k],seen=new Uint8Array(L),best=new Map();
+  for(let i=0;i<L;i++){const p=o[i];if(!p||seen[i])continue;const q=[i];seen[i]=1;let sx=0,sc=0,sy=0,n=0;
+    while(q.length){const j=q.pop();n++;sx+=Math.sin(HXc[j]);sc+=Math.cos(HXc[j]);sy+=HYc[j];for(let d=0;d<6;d++){const m=NB[j*6+d];if(m>=0&&!seen[m]&&o[m]===p){seen[m]=1;q.push(m)}}}
+    const b=best.get(p);if(!b||b.n<n)best.set(p,{p,n,x:Math.atan2(sx,sc),y:sy/n})}
+  S.labels=[...best.values()].sort((a,b)=>b.n-a.n);return S.labels}
+
+// ================= state
+const EV=EVENTS.map((e,i)=>({i,y:fixY(e[0]),end:e[1]?fixY(e[1]):0,lat:e[2],lon:e[3],t:e[4],title:e[5],d:e[6],ap:e[7]})).sort((a,b)=>a.y-b.y);
+const CT=CITIES.filter(c=>c[5]).map(c=>({n:c[0],lat:c[1],lon:c[2],f:fixY(c[3]),e:c[4]?fixY(c[4]):0,tier:c[5],ren:c[6]||null}));
+const cityName=(c,y)=>{let n=c.n;if(c.ren)for(const[yy,nn]of c.ren)if(y>=yy)n=nn;return n};
+let year=1279,snapI=0,playing=false,speed=1,selPid=0,selEv=null,tab='chron';
+const show={war:1,pol:1,sci:1,exp:1,cul:1,dis:1,city:1,lab:1,cult:1,grid:1};
+let seenEv=new Set(store.get('seen',[])),erasSeen=new Set(store.get('eras',[]));
+const view={x:0,y:0,k:1};let fitK=1;
+const base=$('base'),over=$('over'),fadeC=$('fade'),bctx=base.getContext('2d'),octx=over.getContext('2d');
+let Wd=0,Hd=0,DPR=1;const cache=document.createElement('canvas'),cctx=cache.getContext('2d');let cacheView=null,cacheSnap=-1;
+
+function snapIdx(y){let k=0;for(let i=0;i<SN.length;i++)if(SN[i].y<=y)k=i;return k}
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);Wd=innerWidth;Hd=innerHeight;for(const c of [base,over,fadeC,cache]){c.width=Wd*DPR;c.height=Hd*DPR}
+  fitK=Math.min(Wd/(2*Math.PI),Hd/(YTOP-YBOT));clampView();renderBase()}
+function clampView(){view.k=Math.max(fitK*.9,Math.min(fitK*60,view.k));const hh=Hd/2/view.k,top=YTOP+.05,bot=YBOT-.05;
+  if(top-bot<2*hh)view.y=(top+bot)/2;else view.y=Math.max(bot+hh,Math.min(top-hh,view.y));
+  while(view.x>Math.PI)view.x-=2*Math.PI;while(view.x<-Math.PI)view.x+=2*Math.PI}
+const sx=(x,o)=>(x+o-view.x)*view.k+Wd/2,sy=y=>(view.y-y)*view.k+Hd/2;
+const offsets=()=>{const hw=Wd/2/view.k,out=[];for(const o of[-2*Math.PI,0,2*Math.PI]){const a=-Math.PI+o,b=Math.PI+o;if(b>=view.x-hw-W&&a<=view.x+hw+W)out.push(o)}return out};
+const HU=[0,1,2,3,4,5].map(j=>[Math.cos((30+60*j)*D2R),-Math.sin((30+60*j)*D2R)]);
+
+// ================= base render
+let oceanPat=null,oceanPatC=null;
+function makeOcean(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  for(let i=0;i<900;i++){x.strokeStyle=`rgba(${Math.random()<.5?'170,220,230':'5,20,28'},${.025+Math.random()*.04})`;x.lineWidth=1;const X=Math.random()*256,Y=Math.random()*256,l=6+Math.random()*16;x.beginPath();x.moveTo(X,Y);x.quadraticCurveTo(X+l/2,Y-2,X+l,Y);x.stroke()}
+  oceanPat=bctx.createPattern(c,'repeat');oceanPatC=cctx.createPattern(c,'repeat')}
+function renderBase(){if(!OWN)return;const t0=performance.now();const c=cctx;c.setTransform(DPR,0,0,DPR,0,0);c.clearRect(0,0,Wd,Hd);
+  c.fillStyle='#174452';c.fillRect(0,0,Wd,Hd);c.fillStyle=oceanPatC;c.fillRect(0,0,Wd,Hd);
+  const k=view.k,rr=R*k,o=OWN[snapI],offs=offsets(),hw=Wd/2+rr*2,hh=Hd/2+rr*2,ex=rr+.6;
+  const big=rr>5;
+  // shallows
+  const sh=new Path2D();for(const off of offs)for(const[x,y]of coastOcean){const X=sx(x,off),Y=sy(y);if(Math.abs(X-Wd/2)>hw||Math.abs(Y-Hd/2)>hh)continue;hexPath(sh,X,Y,ex)}
+  c.fillStyle='rgba(120,190,195,.22)';c.fill(sh);
+  if(show.grid&&rr>9){const og=new Path2D();const r0=Math.max(0,Math.floor((YTOP-(view.y+Hd/2/k))/RH)-1),r1=Math.min(ROWS-1,Math.ceil((YTOP-(view.y-Hd/2/k))/RH)+1);
+    for(let r=r0;r<=r1;r++)for(const off of offs)for(let cc=0;cc<COLS;cc++){const X=sx(cxOf(cc,r),off);if(X<-rr||X>Wd+rr)continue;if(landPos[r*COLS+cc]>=0)continue;hexPath(og,X,sy(cyOf(r)),rr*.94)}
+    c.strokeStyle='rgba(160,215,225,.07)';c.lineWidth=1;c.stroke(og)}
+  // land terrain + political fill
+  const terr=TERC.flat().map(()=>new Path2D()),pol=new Map(),vis=[];
+  for(const off of offs)for(let i=0;i<L;i++){const X=sx(HXc[i],off);if(X<-rr||X>Wd+rr)continue;const Y=sy(HYc[i]);if(Y<-rr||Y>Hd+rr)continue;
+    hexPath(terr[TER[i]],X,Y,ex);const p=o[i];if(p&&(show.cult||!POL[p].k)){let P=pol.get(p);if(!P){P=new Path2D();pol.set(p,P)}hexPath(P,X,Y,ex)}vis.push(i,X,Y)}
+  const flat=TERC.flat();terr.forEach((p,j)=>{c.fillStyle=flat[j];c.fill(p)});
+  for(const[p,P]of pol){c.fillStyle=POL[p].fill;c.fill(P)}
+  // grid on land
+  if(show.grid&&rr>6){const gp=new Path2D();for(let v=0;v<vis.length;v+=3)hexPath(gp,vis[v+1],vis[v+2],rr);c.strokeStyle='rgba(60,45,25,.1)';c.lineWidth=1;c.stroke(gp)}
+  // borders
+  const bw=Math.max(1.3,Math.min(7,rr*.32)),ap=rr*.866,s=Math.max(.5,1-(bw/2)/ap);
+  const bands=new Map(),hard=new Path2D(),coastP=new Path2D();
+  for(let v=0;v<vis.length;v+=3){const i=vis[v],X=vis[v+1],Y=vis[v+2],p=o[i];const cult=p&&POL[p].k;
+    for(let d=0;d<6;d++){const n=NB[i*6+d],q=n>=0?o[n]:-1;const a=HU[(d+5)%6],b=HU[d];
+      if(n<0){coastP.moveTo(X+a[0]*rr,Y+a[1]*rr);coastP.lineTo(X+b[0]*rr,Y+b[1]*rr)}
+      if(p&&q!==p&&(show.cult||!cult)){let B=bands.get(p);if(!B){B=new Path2D();bands.set(p,B)}B.moveTo(X+a[0]*rr*s,Y+a[1]*rr*s);B.lineTo(X+b[0]*rr*s,Y+b[1]*rr*s);
+        if(n>=0&&(q===0||p<q)){hard.moveTo(X+a[0]*rr,Y+a[1]*rr);hard.lineTo(X+b[0]*rr,Y+b[1]*rr)}}}}
+  c.lineCap='round';
+  for(const[p,B]of bands){const P=POL[p];c.strokeStyle=P.line;c.globalAlpha=P.k?.45:.95;c.lineWidth=P.k?Math.max(1,bw*.4):bw;c.stroke(B)}
+  c.globalAlpha=1;c.strokeStyle='rgba(30,22,12,.55)';c.lineWidth=Math.max(.8,bw*.22);c.stroke(hard);
+  c.strokeStyle='rgba(28,40,40,.7)';c.lineWidth=Math.max(1,rr*.12);c.stroke(coastP);
+  if(show.lab)drawLabels(c,offs);
+  cacheView={...view};cacheSnap=snapI;blit();lastRender=performance.now()-t0}
+function hexPath(P,X,Y,r){P.moveTo(X+HU[0][0]*r,Y+HU[0][1]*r);for(let j=1;j<6;j++)P.lineTo(X+HU[j][0]*r,Y+HU[j][1]*r);P.closePath()}
+function drawLabels(c,offs){const labs=labelsFor(snapI),rr=R*view.k,placed=[];c.textAlign='center';c.textBaseline='middle';
+  for(const lb of labs){const P=POL[lb.p];if(P.k&&!show.cult)continue;let fs=Math.sqrt(lb.n)*rr*(P.k?.38:.55);fs=Math.min(P.k?18:40,fs);if(fs<(P.k?10:10.5))continue;
+    const txt=P.k?P.n:P.n.toUpperCase();c.font=`${P.k?'italic 500':'700'} ${fs}px ${P.k?'Georgia,serif':'Cinzel,Georgia,serif'}`;
+    if('letterSpacing'in c)c.letterSpacing=P.k?'0px':(fs*.12)+'px';let w=c.measureText(txt).width;
+    const maxW=Math.sqrt(lb.n)*rr*2.6;if(w>maxW){fs*=maxW/w;if(fs<10)continue;c.font=`${P.k?'italic 500':'700'} ${fs}px ${P.k?'Georgia,serif':'Cinzel,Georgia,serif'}`;if('letterSpacing'in c)c.letterSpacing=P.k?'0px':(fs*.12)+'px';w=c.measureText(txt).width}
+    for(const off of offs){const X=sx(lb.x,off),Y=sy(lb.y);if(X<-w||X>Wd+w||Y<-20||Y>Hd+20)continue;const bx=[X-w/2-4,Y-fs/2-2,X+w/2+4,Y+fs/2+2];
+      if(placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]))continue;placed.push(bx);
+      c.lineWidth=Math.max(2,fs*.16);c.strokeStyle='rgba(250,244,228,.75)';c.lineJoin='round';c.strokeText(txt,X,Y);c.fillStyle=P.k?'rgba(70,58,40,.8)':`rgb(${P.rgb.map(v=>Math.round(v*.45))})`;c.fillText(txt,X,Y)}}
+  if('letterSpacing'in c)c.letterSpacing='0px'}
+let lastRender=0;
+function blit(){bctx.setTransform(1,0,0,1,0,0);bctx.clearRect(0,0,base.width,base.height);if(!cacheView)return;
+  const sc=view.k/cacheView.k;let dx=view.x-cacheView.x;if(dx>Math.PI)dx-=2*Math.PI;if(dx<-Math.PI)dx+=2*Math.PI;
+  if(Math.abs(sc-1)<1e-9&&Math.abs(dx)<1e-12&&Math.abs(view.y-cacheView.y)<1e-12){bctx.drawImage(cache,0,0);return}
+  bctx.setTransform(DPR,0,0,DPR,0,0);bctx.fillStyle='#174452';bctx.fillRect(0,0,Wd,Hd);bctx.fillStyle=oceanPat;bctx.fillRect(0,0,Wd,Hd);
+  const tx=Wd/2-Wd/2*sc-dx*view.k,ty=Hd/2-Hd/2*sc+(view.y-cacheView.y)*view.k;bctx.setTransform(DPR*sc,0,0,DPR*sc,tx*DPR,ty*DPR);bctx.drawImage(cache,0,0,Wd,Hd);bctx.setTransform(1,0,0,1,0,0)}
+let rTimer=0;function viewChanged(){clampView();blit();clearTimeout(rTimer);rTimer=setTimeout(renderBase,lastRender>40?140:60);dirty=1}
+function crossfade(){const f=fadeC.getContext('2d');f.setTransform(1,0,0,1,0,0);f.clearRect(0,0,fadeC.width,fadeC.height);f.drawImage(base,0,0);fadeC.style.transition='none';fadeC.style.opacity=1;
+  requestAnimationFrame(()=>{fadeC.style.transition='';fadeC.style.opacity=0})}
+
+// ================= overlay (cities, events, selection)
+let hits=[],dirty=1,hoverHit=null;
+function glyph(c,t,X,Y,s){c.save();c.translate(X,Y);c.scale(s,s);c.strokeStyle='#fff';c.fillStyle='#fff';c.lineWidth=1.6/s*Math.max(1,s*.9);c.lineCap='round';c.lineJoin='round';c.beginPath();
+  if(t==='war'){c.moveTo(-5,-5);c.lineTo(5,5);c.moveTo(5,-5);c.lineTo(-5,5);c.moveTo(-6,2);c.lineTo(-2,6);c.moveTo(6,2);c.lineTo(2,6);c.stroke()}
+  else if(t==='pol'){c.moveTo(-6,4);c.lineTo(-6,-3);c.lineTo(-3,0);c.lineTo(0,-5);c.lineTo(3,0);c.lineTo(6,-3);c.lineTo(6,4);c.closePath();c.fill()}
+  else if(t==='sci'){c.arc(0,0,2,0,7);c.fill();c.beginPath();c.ellipse(0,0,6.5,2.6,.6,0,7);c.stroke();c.beginPath();c.ellipse(0,0,6.5,2.6,-.6,0,7);c.stroke()}
+  else if(t==='exp'){c.moveTo(0,-7);c.lineTo(2,-2);c.lineTo(7,0);c.lineTo(2,2);c.lineTo(0,7);c.lineTo(-2,2);c.lineTo(-7,0);c.lineTo(-2,-2);c.closePath();c.fill()}
+  else if(t==='cul'){c.moveTo(-7,-2);c.lineTo(0,-7);c.lineTo(7,-2);c.closePath();c.fill();c.fillRect(-6,4,12,2);c.fillRect(-5,-1,2,5);c.fillRect(-1,-1,2,5);c.fillRect(3,-1,2,5)}
+  else{c.moveTo(0,-7);c.bezierCurveTo(5,-2,6,2,3,6);c.quadraticCurveTo(0,7.5,-3,6);c.bezierCurveTo(-6,2,-3,-1,0,-7);c.fill()}
+  c.restore()}
+function ownerAt(lat,lon){const g=nearestGrid(lon*D2R,projY(Math.max(-56,Math.min(82,lat))));const p=g>=0?landPos[g]:-1;return p>=0?OWN[snapI][p]:0}
+function nearestGrid(x,y){const r=Math.round((YTOP-y)/RH);let best=-1,bd=1e9;for(let rr=r-1;rr<=r+1;rr++){if(rr<0||rr>=ROWS)continue;const cc=Math.floor((x+Math.PI)/W-((rr&1)?.5:0));
+  for(let c2=cc-1;c2<=cc+1;c2++){const c=(c2+COLS)%COLS;let dx=Math.abs(cxOf(c,rr)-x);if(dx>Math.PI)dx=2*Math.PI-dx;const d=dx*dx+(cyOf(rr)-y)**2;if(d<bd){bd=d;best=rr*COLS+c}}}return best}
+CT.forEach(c=>{c.x=c.lon*D2R;c.y=projY(c.lat)});const CTS=[...CT].sort((a,b)=>a.tier-b.tier||a.f-b.f);EV.forEach(e=>{e.x=e.lon*D2R;e.y2=projY(Math.max(-60,Math.min(84,e.lat)))});
+function evVisible(e){if(!show[e.t])return 0;const w=winOf(year);if(e.end){if(year<e.y-w||year>e.end+w)return 0;return year>=e.y&&year<=e.end?1:.45}
+  const d=Math.abs(year-e.y);if(d>w)return 0;return 1-.6*d/w}
+let selEdges=null;
+function drawOverlay(now){const c=octx;c.setTransform(DPR,0,0,DPR,0,0);c.clearRect(0,0,Wd,Hd);hits=[];const offs=offsets(),rr=R*view.k;
+  // selected realm outline
+  if(selPid){if(!selEdges||selEdges.snap!==snapI||selEdges.pid!==selPid)selEdges=edgesOf(selPid);
+    const P=new Path2D();for(const off of offs)for(const[x1,y1,x2,y2]of selEdges.e){P.moveTo(sx(x1,off),sy(y1));P.lineTo(sx(x2,off),sy(y2))}
+    c.lineCap='round';c.strokeStyle='rgba(240,212,138,.35)';c.lineWidth=Math.max(5,rr*.7);c.stroke(P);c.strokeStyle='#f0d48a';c.lineWidth=Math.max(1.6,rr*.18);c.stroke(P)}
+  // cities
+  if(show.city){const zf=view.k/fitK;c.textBaseline='middle';c.textAlign='left';
+    const placed=[];for(const ct of CTS){if(year<ct.f||(ct.e&&year>=ct.e))continue;if(ct.tier===3&&zf<4)continue;if(ct.tier===2&&zf<2.4)continue;
+      const own=ownerAt(ct.lat,ct.lon),P=POL[own],nm=cityName(ct,year);
+      for(const off of offs){const X=sx(ct.x,off),Y=sy(ct.y);if(X<-80||X>Wd+80||Y<-30||Y>Hd+30)continue;
+        const fs=ct.tier===1?12.5:11.5;c.font=`600 ${fs}px Inter,sans-serif`;const w=c.measureText(nm).width,bh=fs+8,bx=X-(w+20)/2,by=Y-bh-9;const bb=[bx-2,by-2,bx+w+22,Y+7];
+        if(placed.some(q=>bb[0]<q[2]&&bb[2]>q[0]&&bb[1]<q[3]&&bb[3]>q[1]))continue;placed.push(bb);
+        c.fillStyle='rgba(12,18,22,.86)';rrect(c,bx,by,w+20,bh,bh/2);c.fill();c.fillStyle=own?P.css:'#8d8572';rrect(c,bx,by,10,bh,[bh/2,0,0,bh/2]);c.fill();
+        c.strokeStyle='rgba(212,175,95,.55)';c.lineWidth=1;rrect(c,bx,by,w+20,bh,bh/2);c.stroke();
+        c.fillStyle='#f2ead6';c.fillText(nm,bx+14,by+bh/2+.5);
+        c.beginPath();hexAt(c,X,Y,ct.tier===1?5.5:4.5);c.fillStyle=own?P.css:'#8d8572';c.fill();c.strokeStyle='#f0d48a';c.lineWidth=1.5;c.stroke();
+        hits.push({k:'city',ct,x:X,y:Y,r:9})}}}
+  // events
+  const vis=[];for(const e of EV){const a=evVisible(e);if(a>0)vis.push([e,a])}
+  vis.sort((a,b)=>a[1]-b[1]);
+  for(const[e,a]of vis)for(const off of offs){const X=sx(e.x,off),Y=sy(e.y2);if(X<-20||X>Wd+20||Y<-20||Y>Hd+20)continue;
+    const col=TYPES[e.t][1],sel=selEv===e,rad=(sel?14:11)*(.8+.2*a);c.globalAlpha=Math.max(.35,a);
+    if(a>.92||sel){const ph=(now/1400+e.i*.13)%1;c.beginPath();c.arc(X,Y,rad+ph*14,0,7);c.strokeStyle=col;c.globalAlpha=(1-ph)*.7;c.lineWidth=2;c.stroke();c.globalAlpha=Math.max(.35,a)}
+    c.beginPath();c.arc(X,Y,rad+2,0,7);c.fillStyle='rgba(10,14,16,.75)';c.fill();c.beginPath();c.arc(X,Y,rad,0,7);c.fillStyle=col;c.fill();
+    c.lineWidth=sel?2.5:1.5;c.strokeStyle=sel?'#f0d48a':'rgba(255,240,200,.85)';c.stroke();glyph(c,e.t,X,Y,rad/11);c.globalAlpha=1;
+    hits.push({k:'ev',e,x:X,y:Y,r:rad+3})}
+}
+function rrect(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+function hexAt(c,X,Y,r){c.moveTo(X+HU[0][0]*r,Y+HU[0][1]*r);for(let j=1;j<6;j++)c.lineTo(X+HU[j][0]*r,Y+HU[j][1]*r);c.closePath()}
+function edgesOf(pid){const o=OWN[snapI],e=[];for(let i=0;i<L;i++){if(o[i]!==pid)continue;for(let d=0;d<6;d++){const n=NB[i*6+d];if(n>=0&&o[n]===pid)continue;const a=HU[(d+5)%6],b=HU[d];
+  e.push([HXc[i]+a[0]*R,HYc[i]-a[1]*R,HXc[i]+b[0]*R,HYc[i]-b[1]*R])}}return{snap:snapI,pid,e}}
+function loop(now){drawOverlay(now);if(playing)tick(now);requestAnimationFrame(loop)}
+
+// ================= year handling
+let lastT=0,playT=0;
+function tick(now){if(!lastT){lastT=now;playT=y2t(year);return}const dt=Math.min(.1,(now-lastT)/1000);lastT=now;playT+=dt*speed/220;
+  const ny=t2y(playT);if(ny>=Y1){setYear(Y1);togglePlay(false);return}if(ny!==year){setYear(ny,true);playT=Math.max(playT,y2t(year)-1e-9)}}
+function setYear(y,fromPlay){y=Math.max(Y0,Math.min(Y1,Math.round(y)));if(y===0)y=year<0?1:-1;const prev=year;year=y;
+  const k=snapIdx(year);if(k!==snapI){crossfade();snapI=k;selEdges=null;renderBase()}
+  if(fromPlay){for(const e of EV){if(e.y>prev&&e.y<=year&&show[e.t]){toast(e);discover(e)}}}
+  const er=eraOf(year);if(!erasSeen.has(er[0])){erasSeen.add(er[0]);store.set('eras',[...erasSeen])}
+  if(!fromPlay)playT=y2t(year);updHud();updThumb();if(!rafPanel){rafPanel=setTimeout(()=>{rafPanel=0;renderPane()},fromPlay?250:30)}}
+let rafPanel=0;
+function updHud(){$('yr').innerHTML=`${Math.abs(year)}<small>${year<0?'BCE':'CE'}</small>`;$('era').textContent=eraOf(year)[0]+' Era';
+  const s=SN[snapI],nx=SN[snapI+1];$('snap').textContent=`Borders: ${fy(s.y)} map`+(nx?` · next ${fyS(nx.y)}`:'');
+  $('codex').querySelector('span').textContent=`Codex ${seenEv.size} / ${EV.length}`;$('codex').querySelector('b').style.width=(100*seenEv.size/EV.length)+'%'}
+function discover(e){if(!seenEv.has(e.i)){seenEv.add(e.i);store.set('seen',[...seenEv]);updHud()}}
+function toast(e){const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast plate';d.style.setProperty('--c',TYPES[e.t][1]);
+  d.innerHTML=`<b><em>${esc(fy(e.y))}</em>${esc(e.title)}</b><span>${esc(e.d)}</span>`;d.onclick=()=>openEvent(e);box.appendChild(d);setTimeout(()=>d.remove(),4200)}
+
+// ================= timeline UI
+function buildTimeline(){$('eras').innerHTML=ERAS.map((e,i)=>{const a=y2t(e[1]),b=i<ERAS.length-1?y2t(ERAS[i+1][1]):1;return`<div style="width:${(b-a)*100}%;background:${e[2]}" title="${e[0]} Era">${e[0]}</div>`}).join('');
+  $('ticks').innerHTML=EV.map(e=>`<i style="left:${y2t(e.y)*100}%;background:${TYPES[e.t][1]}"></i>`).join('')+SN.map(s=>`<u style="left:${y2t(s.y)*100}%" title="Border map ${fy(s.y)}"></u>`).join('');
+  $('axis').innerHTML=(innerWidth<760?[-4000,-1000,1,1000,1500,1800,1900,2000]:[-4000,-2500,-1000,-500,1,500,1000,1250,1500,1650,1800,1900,1950,2000]).map(y=>`<span style="left:${y2t(y)*100}%">${y<0?-y+' BC':y===1?'1 AD':y}</span>`).join('')}
+function updThumb(){$('thumb').style.left=(y2t(year)*100)+'%';$('tl').setAttribute('aria-valuenow',year);$('tl').setAttribute('aria-valuetext',fy(year))}
+{const tl=$('tl');let dn=false;const at=ev=>{const r=tl.getBoundingClientRect();setYear(t2y((ev.clientX-r.left)/r.width))};
+  tl.addEventListener('pointerdown',e=>{dn=true;tl.setPointerCapture(e.pointerId);at(e)});tl.addEventListener('pointermove',e=>{if(dn)at(e)});tl.addEventListener('pointerup',()=>dn=false);
+  tl.addEventListener('keydown',e=>{const s=e.shiftKey?100:e.altKey?1:10;if(e.key==='ArrowRight'){setYear(year+s);e.preventDefault()}if(e.key==='ArrowLeft'){setYear(year-s);e.preventDefault()}})}
+function togglePlay(on){playing=on===undefined?!playing:on;lastT=0;$('play').innerHTML=playing?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>';
+  $('play').setAttribute('aria-label',playing?'Pause':'Play');if(playing&&year>=Y1)setYear(Y0)}
+$('play').onclick=()=>togglePlay();$('m10').onclick=()=>setYear(year-10);$('p10').onclick=()=>setYear(year+10);
+$('spd').onclick=()=>{speed=speed>=8?1:speed*2;$('spd').textContent=speed+'×'};
+$('prevE').onclick=()=>{const e=[...EV].reverse().find(e=>e.y<year&&show[e.t]);if(e)openEvent(e)};
+$('nextE').onclick=()=>{const e=EV.find(e=>e.y>year&&show[e.t]);if(e)openEvent(e)};
+
+// ================= map interaction
+const ptrs=new Map();let pinch0=null,moved=0;
+function zoomAt(f,px,py){const wx=view.x+(px-Wd/2)/view.k,wy=view.y-(py-Hd/2)/view.k;view.k*=f;clampView();view.x=wx-(px-Wd/2)/view.k;view.y=wy+(py-Hd/2)/view.k;viewChanged()}
+over.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+over.addEventListener('pointerdown',e=>{over.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved=0;if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch0={d:Math.hypot(a[0]-b[0],a[1]-b[1]),k:view.k}}over.classList.add('drag')});
+over.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p){hover(e);return}const dx=e.clientX-p[0],dy=e.clientY-p[1];ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2&&pinch0){const[a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoomAt(pinch0.k*d/pinch0.d/view.k,(a[0]+b[0])/2,(a[1]+b[1])/2);moved+=10;return}
+  moved+=Math.abs(dx)+Math.abs(dy);view.x-=dx/view.k;view.y+=dy/view.k;viewChanged()});
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch0=null;if(!ptrs.size){over.classList.remove('drag');if(moved<6)click(e)}};
+over.addEventListener('pointerup',up);over.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);over.classList.remove('drag')});
+over.addEventListener('dblclick',e=>zoomAt(2,e.clientX,e.clientY));
+over.addEventListener('pointerleave',()=>{$('tip').style.display='none'});
+function hexUnder(px,py){const wx=view.x+(px-Wd/2)/view.k,wy=view.y-(py-Hd/2)/view.k;let x=wx;while(x>Math.PI)x-=2*Math.PI;while(x<-Math.PI)x+=2*Math.PI;const g=nearestGrid(x,wy);return g>=0?landPos[g]:-1}
+function hitAt(px,py){for(let i=hits.length-1;i>=0;i--){const h=hits[i];if(Math.hypot(h.x-px,h.y-py)<=h.r)return h}return null}
+function hover(e){if(e.pointerType==='touch')return;const tip=$('tip'),h=hitAt(e.clientX,e.clientY);let html='';
+  if(h&&h.k==='ev')html=`${esc(h.e.title)}<span>${esc(fy(h.e.y))}${h.e.end?'–'+esc(fyS(h.e.end)):''} · ${TYPES[h.e.t][0]}</span>`;
+  else if(h&&h.k==='city')html=`${esc(cityName(h.ct,year))}<span>Founded ${esc(fy(h.ct.f))}${h.ct.e?' · abandoned '+esc(fy(h.ct.e)):''}</span>`;
+  else{const i=hexUnder(e.clientX,e.clientY);if(i>=0){const p=OWN[snapI][i];if(p){const s=SN[snapI].subj[p];html=`${esc(POL[p].n)}<span>${POL[p].k?'Culture / people':'Realm'}${s?' · under '+esc(POL[s].n):''}</span>`}}}
+  over.style.cursor=h?'pointer':'';if(!html){tip.style.display='none';return}tip.innerHTML=html;tip.style.display='block';tip.style.left=Math.min(e.clientX+14,Wd-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+16)+'px'}
+function click(e){const h=hitAt(e.clientX,e.clientY);if(h&&h.k==='ev'){openEvent(h.e,true);return}
+  if(h&&h.k==='city'){const p=ownerAt(h.ct.lat,h.ct.lon);selectRealm(p);return}
+  const i=hexUnder(e.clientX,e.clientY);selectRealm(i>=0?OWN[snapI][i]:0)}
+$('zIn').onclick=()=>zoomAt(1.6,Wd/2,Hd/2);$('zOut').onclick=()=>zoomAt(1/1.6,Wd/2,Hd/2);$('zHome').onclick=()=>flyTo(0,(YTOP+YBOT)/2,fitK);
+let fly=null;function flyTo(x,y,k){const a={...view};let dx=x-a.x;if(dx>Math.PI)dx-=2*Math.PI;if(dx<-Math.PI)dx+=2*Math.PI;const t0=performance.now();cancelAnimationFrame(fly);
+  const st=now=>{const u=Math.min(1,(now-t0)/700),e=u<.5?2*u*u:1-(-2*u+2)**2/2;view.x=a.x+dx*e;view.y=a.y+(y-a.y)*e;view.k=a.k*Math.pow(k/a.k,e);viewChanged();if(u<1)fly=requestAnimationFrame(st)};fly=requestAnimationFrame(st)}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'&&e.target===document.body){e.preventDefault();togglePlay()}
+  if(e.target===document.body&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){setYear(year+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?100:10))}});
+
+// ================= panel
+function setTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));renderPane()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
+$('panBtn').onclick=()=>$('side').classList.toggle('off');
+function evBtn(e,now){return`<button class="ev${now?' now':''}" data-ev="${e.i}" style="--c:${TYPES[e.t][1]}"><em>${esc(fy(e.y))}${e.end?' – '+esc(fyS(e.end)):''}${e.ap?' (approx.)':''}</em><b>${esc(e.title)}</b><span>${esc(e.d)}</span></button>`}
+function openEvent(e,noYear){selEv=e;discover(e);if(!noYear&&(year!==e.y))setYear(e.y);flyTo(e.x,e.y2,Math.max(view.k,fitK*3.2));$('side').classList.remove('off');setTab('chron')}
+function wikiURL(s){return'https://en.wikipedia.org/wiki/Special:Search?search='+encodeURIComponent(s)}
+function renderPane(){const p=$('pane');if(tab==='chron')p.innerHTML=paneChron();else if(tab==='wars')p.innerHTML=paneWars();else if(tab==='realm'){p.innerHTML=paneRealm();drawSpark()}else if(tab==='quiz')p.innerHTML=paneQuiz();
+  p.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>openEvent(EV.find(x=>x.i==b.dataset.ev)));p.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>ACT[b.dataset.act](b))}
+function paneChron(){let h='';const w=winOf(year);
+  if(selEv){const e=selEv;h+=`<div class="card" style="--c:${TYPES[e.t][1]}"><span class="chip">${TYPES[e.t][0]}</span><h3 style="margin-top:8px">${esc(e.title)}</h3><div class="sub">${esc(fy(e.y))}${e.end?' – '+esc(fy(e.end)):''}${e.ap?' · date approximate':''}</div><p>${esc(e.d)}</p><div class="row"><a class="lnk" href="${wikiURL(e.title)}" target="_blank" rel="noopener">Read more on Wikipedia</a><button class="btn2" data-act="closeEv" style="margin-left:auto">Close</button></div></div>`}
+  const near=EV.filter(e=>show[e.t]&&(e.end?(year>=e.y-w*2&&year<=e.end+w*2):Math.abs(e.y-year)<=w*3)).sort((a,b)=>Math.abs(a.y-year)-Math.abs(b.y-year)).slice(0,14).sort((a,b)=>a.y-b.y);
+  h+=`<h5>${eraOf(year)[0].toUpperCase()} ERA · AROUND ${esc(fy(year).toUpperCase())}</h5>`;
+  h+=near.length?near.map(e=>evBtn(e,evVisible(e)>.9)).join(''):`<div class="empty">No recorded events within ±${w*3} years. Use “Event ▶▶” to jump to the next one.</div>`;
+  const cities=CT.filter(c=>c.f>year-w*3&&c.f<=year).slice(0,6);if(cities.length)h+=`<h5>CITIES RISING</h5>`+cities.map(c=>`<div class="sub" style="margin-bottom:4px"><b style="color:var(--txt)">${esc(cityName(c,year))}</b> · founded ${esc(fy(c.f))}</div>`).join('');
+  h+=`<h5>ERAS VISITED</h5><div class="badges">${ERAS.map(e=>`<div class="${erasSeen.has(e[0])?'got':''}">${e[0]}</div>`).join('')}</div>`;return h}
+function paneWars(){const act=EV.filter(e=>e.t==='war'&&e.end&&year>=e.y&&year<=e.end);const w=winOf(year);const bat=EV.filter(e=>e.t==='war'&&!e.end&&Math.abs(e.y-year)<=w*4).sort((a,b)=>Math.abs(a.y-year)-Math.abs(b.y-year)).slice(0,10).sort((a,b)=>a.y-b.y);
+  const pw=EV.filter(e=>e.t==='pol'&&Math.abs(e.y-year)<=w*4).sort((a,b)=>Math.abs(a.y-year)-Math.abs(b.y-year)).slice(0,6).sort((a,b)=>a.y-b.y);
+  return`<h5>WARS RAGING IN ${esc(fy(year).toUpperCase())}</h5>${act.length?act.map(e=>evBtn(e,1)).join(''):'<div class="empty">No major recorded war spans this exact year.</div>'}<h5>BATTLES NEARBY IN TIME</h5>${bat.map(e=>evBtn(e,0)).join('')||'<div class="empty">None within range.</div>'}<h5>POWER SHIFTS</h5>${pw.map(e=>evBtn(e,0)).join('')||'<div class="empty">None within range.</div>'}`}
+function paneRealm(){if(!selPid)return`<h5>REALM</h5><div class="empty">Click any territory on the map to inspect it: its overlord, its rank among the world's realms, and how its territory grew and shrank across every border map.</div>`+topRealms();
+  const P=POL[selPid],S=STATS[snapI],n=S.cnt.get(selPid)||0;const states=[...S.cnt].filter(([p])=>!POL[p].k).sort((a,b)=>b[1]-a[1]);const rank=states.findIndex(([p])=>p===selPid)+1;
+  const pres=SN.map((s,i)=>STATS[i].cnt.get(selPid)||0);const first=pres.findIndex(v=>v>0),last=pres.length-1-[...pres].reverse().findIndex(v=>v>0),peak=pres.indexOf(Math.max(...pres));
+  const sub=SN[snapI].subj[selPid];const share=(100*n/L);
+  return`<div class="card"><span class="chip" style="--c:${P.css}">${P.k?'Culture / people':'Realm'}</span><h3 style="margin-top:8px;color:${P.css};filter:brightness(1.35)">${esc(P.n)}</h3><div class="sub">${sub?'Subject of '+esc(POL[sub].n)+' · ':''}as of the ${esc(fy(SN[snapI].y))} map</div>
+  <div class="stats"><div><b>${n?share.toFixed(share<1?2:1)+'%':'—'}</b><span>of mapped land</span></div><div><b>${rank>0?'#'+rank:'—'}</b><span>of ${states.length} realms by size</span></div>
+  <div><b>${first>=0?esc(fyS(SN[first].y)):'—'}</b><span>first on the maps</span></div><div><b>${peak>=0?esc(fyS(SN[peak].y)):'—'}</b><span>greatest extent</span></div></div>
+  <h5 style="margin-top:4px">TERRITORY ACROSS ${SN.length} BORDER MAPS</h5><canvas id="spark"></canvas><div class="row" style="margin-top:10px"><button class="btn2" data-act="peak" data-y="${SN[peak].y}">Jump to peak</button><a class="lnk" href="${wikiURL(P.n)}" target="_blank" rel="noopener">Wikipedia</a><button class="btn2" data-act="clearSel" style="margin-left:auto">Clear</button></div></div>`+topRealms()}
+function topRealms(){const S=STATS[snapI];const states=[...S.cnt].filter(([p])=>!POL[p].k).sort((a,b)=>b[1]-a[1]).slice(0,8);const mx=states[0]?states[0][1]:1;
+  return`<h5>LARGEST REALMS · ${esc(fy(SN[snapI].y).toUpperCase())}</h5>`+states.map(([p,c])=>`<button class="ev" data-act="pick" data-p="${p}" style="--c:${POL[p].css};padding:8px 12px"><b style="font-size:13.5px">${esc(POL[p].n)}</b><div style="height:6px;border-radius:3px;margin-top:6px;background:${POL[p].css};width:${100*c/mx}%"></div></button>`).join('')}
+function drawSpark(){const cv=$('spark');if(!cv)return;const w=cv.clientWidth,h=110;cv.width=w*DPR;cv.height=h*DPR;const c=cv.getContext('2d');c.scale(DPR,DPR);
+  const v=SN.map((s,i)=>STATS[i].cnt.get(selPid)||0),mx=Math.max(1,...v),P=POL[selPid];const X=y=>8+(w-16)*y2t(y),Y=n=>h-18-(h-28)*n/mx;
+  c.strokeStyle='rgba(212,175,95,.15)';c.beginPath();c.moveTo(8,h-18);c.lineTo(w-8,h-18);c.stroke();
+  c.beginPath();SN.forEach((s,i)=>{const x=X(s.y),y=Y(v[i]);i?c.lineTo(x,y):c.moveTo(x,y);if(i<SN.length-1)c.lineTo(X(SN[i+1].y),y)});c.lineTo(w-8,h-18);c.lineTo(8,h-18);c.closePath();c.fillStyle=`rgba(${P.rgb},.35)`;c.fill();
+  c.beginPath();SN.forEach((s,i)=>{const x=X(s.y),y=Y(v[i]);i?c.lineTo(x,y):c.moveTo(x,y);if(i<SN.length-1)c.lineTo(X(SN[i+1].y),y)});c.strokeStyle=P.css;c.lineWidth=2;c.stroke();
+  c.strokeStyle='#f0d48a';c.lineWidth=1.5;c.beginPath();c.moveTo(X(year),4);c.lineTo(X(year),h-18);c.stroke();
+  c.fillStyle='#a59d8b';c.font='10px Inter';c.textAlign='center';[-3000,1,1000,1500,1800,2000].forEach(y=>c.fillText(y<0?-y+' BC':y,X(y),h-5))}
+function selectRealm(p){selPid=p;selEdges=null;if(p){$('side').classList.remove('off');setTab('realm')}else renderPane()}
+// quiz
+let Q=null,qStats=store.get('quiz',{n:0,total:0,best:0,streak:0});
+function paneQuiz(){let h=`<h5>GUESS THE YEAR</h5>`;
+  if(!Q)return h+`<div class="card"><p style="margin-top:0">An event appears without its date. Drag the timeline to your guess and lock it in. Scoring is scaled to the era: being 50 years off in antiquity is close, in the 20th century it isn't.</p><button class="btn" data-act="qnew">Start a round</button></div>`+qBoard();
+  const e=Q.e;h+=`<div class="card" style="--c:${TYPES[e.t][1]}"><span class="chip">${TYPES[e.t][0]}</span><h3 style="margin-top:8px">${esc(e.title)}</h3><p>${esc(Q.done?e.d:e.d.replace(/\b\d{3,4}\b/g,'····'))}</p>`;
+  if(!Q.done)h+=`<div class="sub" style="margin-bottom:10px">Your guess: <b style="color:var(--gold2)">${esc(fy(year))}</b></div><div class="row"><button class="btn" data-act="qlock">Lock in guess</button><button class="btn2" data-act="qhint">${Q.hint?'Hint used':'Show location'}</button></div>`;
+  else h+=`<div class="row" style="align-items:flex-end;gap:14px"><div class="score">${Q.score}</div><div class="sub">points<br>Actual: <b style="color:var(--txt)">${esc(fy(e.y))}</b> · you guessed ${esc(fy(Q.g))}</div></div><div class="row" style="margin-top:12px"><button class="btn" data-act="qnew">Next event</button></div>`;
+  return h+'</div>'+qBoard()}
+function qBoard(){return`<div class="stats"><div><b>${qStats.n}</b><span>rounds played</span></div><div><b>${qStats.n?Math.round(qStats.total/qStats.n):'—'}</b><span>average score</span></div><div><b>${qStats.streak}</b><span>streak of 70+</span></div><div><b>${qStats.best}</b><span>best streak</span></div></div>`}
+const ACT={closeEv(){selEv=null;renderPane()},clearSel(){selectRealm(0)},peak(b){setYear(+b.dataset.y);const lb=labelsFor(snapI).find(l=>l.p===selPid);if(lb)flyTo(lb.x,lb.y,Math.max(fitK*1.5,view.k))},pick(b){const p=+b.dataset.p;selectRealm(p);const lb=labelsFor(snapI).find(l=>l.p===p);if(lb)flyTo(lb.x,lb.y,Math.max(fitK*1.5,view.k))},
+ qnew(){const pool=EV.filter(e=>!e.ap||Math.random()<.3);Q={e:pool[(Math.random()*pool.length)|0],done:0,hint:0};selEv=null;renderPane()},
+ qhint(){Q.hint=1;flyTo(Q.e.x,Q.e.y2,fitK*3);renderPane()},
+ qlock(){const e=Q.e,err=Math.abs(year-e.y),s=e.y<-1000?300:e.y<0?100:e.y<1000?60:e.y<1500?30:e.y<1800?15:8;Q.g=year;Q.score=Math.round(100*Math.exp(-err/s)*(Q.hint?.85:1));Q.done=1;
+  qStats.n++;qStats.total+=Q.score;qStats.streak=Q.score>=70?qStats.streak+1:0;qStats.best=Math.max(qStats.best,qStats.streak);store.set('quiz',qStats);discover(e);setYear(e.y);selEv=e;flyTo(e.x,e.y2,Math.max(view.k,fitK*2.5));renderPane()}};
+
+// ================= search
+const SIDX=[];EV.forEach(e=>SIDX.push({k:'ev',s:e.title.toLowerCase(),lab:e.title,sub:fy(e.y),e}));
+CT.forEach(c=>{const names=new Set([c.n,...(c.ren||[]).map(r=>r[1])]);names.forEach(n=>SIDX.push({k:'city',s:n.toLowerCase(),lab:n,sub:'City · '+fy(c.f),c}))});
+function realmSearch(q){const seen=new Set(),out=[];for(let p=1;p<POL.length;p++){if(seen.has(p))continue;if(POL[p].n.toLowerCase().includes(q)){seen.add(p);out.push({k:'realm',lab:POL[p].n,sub:POL[p].k?'Culture':'Realm',p})}if(out.length>6)break}return out}
+let resList=[],resI=-1;
+$('q').addEventListener('input',()=>{const q=$('q').value.trim().toLowerCase();if(q.length<2){$('res').classList.remove('on');return}
+  const a=SIDX.filter(x=>x.s.includes(q)).sort((x,y)=>(x.s.startsWith(q)?0:1)-(y.s.startsWith(q)?0:1)).slice(0,10);resList=[...a,...realmSearch(q)].slice(0,14);resI=-1;
+  $('res').innerHTML=resList.map((r,i)=>`<button data-i="${i}"><span>${esc(r.lab)}</span><em>${esc(r.sub)}</em></button>`).join('')||'<div class="empty" style="padding:8px">No matches</div>';$('res').classList.add('on');
+  $('res').querySelectorAll('button').forEach(b=>b.onclick=()=>pickRes(resList[+b.dataset.i]))});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&resList.length)pickRes(resList[Math.max(0,resI)]);if(e.key==='Escape')$('res').classList.remove('on');
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){resI=(resI+(e.key==='ArrowDown'?1:-1)+resList.length)%resList.length;$('res').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('hi',i===resI));e.preventDefault()}});
+function pickRes(r){$('res').classList.remove('on');$('q').blur();if(!r)return;if(r.k==='ev')openEvent(r.e);
+  else if(r.k==='city'){if(year<r.c.f)setYear(r.c.f);flyTo(r.c.x,r.c.y,Math.max(view.k,fitK*5))}
+  else{let bi=-1,bn=0;SN.forEach((s,i)=>{const n=STATS[i].cnt.get(r.p)||0;if(n>bn){bn=n;bi=i}});if(bi>=0){setYear(SN[bi].y);const lb=labelsFor(snapI).find(l=>l.p===r.p);if(lb)flyTo(lb.x,lb.y,Math.max(fitK*1.4,Math.min(fitK*6,fitK*Math.sqrt(400/Math.max(4,bn))*2.2)))}selectRealm(r.p)}}
+// layers
+$('layT').innerHTML=Object.entries(TYPES).map(([k,[n,c]])=>`<label><input type="checkbox" data-l="${k}" checked><span class="dot" style="background:${c}"></span>${n}</label>`).join('');
+$('layBtn').onclick=()=>$('layers').classList.toggle('on');
+document.querySelectorAll('#layT input').forEach(i=>i.onchange=()=>{show[i.dataset.l]=i.checked?1:0;renderPane()});
+[['lCity','city'],['lLab','lab'],['lCult','cult'],['lGrid','grid']].forEach(([id,k])=>$(id).onchange=e=>{show[k]=e.target.checked?1:0;renderBase()});
+document.addEventListener('pointerdown',e=>{if(!$('tools').contains(e.target))$('res').classList.remove('on');if(!$('layers').contains(e.target)&&!$('layBtn').contains(e.target))$('layers').classList.remove('on')});
+
+// ================= boot
+(async()=>{try{await init()}catch(err){$('loadMsg').textContent='This browser could not decompress the map data ('+err.message+').';return}
+  makeOcean();buildTimeline();snapI=snapIdx(year);erasSeen.add(eraOf(year)[0]);
+  if(innerWidth<=760)$('side').classList.add('off');
+  addEventListener('resize',()=>{resize();buildTimeline();updThumb()});resize();view.x=.55;view.y=projY(38);view.k=fitK*(innerWidth<=760?2.2:1.9);clampView();renderBase();
+  updHud();updThumb();renderPane();requestAnimationFrame(loop);
+  $('load').style.opacity=0;setTimeout(()=>$('load').remove(),500);
+  document.fonts&&document.fonts.ready.then(()=>renderBase())})();
+}
+</script>
+<script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
+</body>
+</html>
